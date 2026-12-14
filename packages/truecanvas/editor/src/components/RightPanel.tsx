@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Bot, Code2, Component, CopyPlus, ExternalLink, FileCode2, Frame as FrameIcon, LayoutList, Monitor, Moon, RotateCcw, Sun, Trash2, RectangleVertical, RefreshCcw, Smartphone, Tablet, Laptop, Waves, ImagePlus } from "lucide-react";
+import { ArrowRight, Bot, Code2, Component, CopyPlus, ExternalLink, FileCode2, Frame as FrameIcon, LayoutList, Monitor, Moon, RotateCcw, Sun, Trash2, RectangleVertical, RefreshCcw, Smartphone, Tablet, Laptop, Waves, ImagePlus, PanelRightClose } from "lucide-react";
 import { useStore, layerName, persist, type ThemeMode } from "../lib/store";
 import { api, DEVICES, type CanvasFrame, type CanvasNode, type ComponentSpec, type Literal, type PropSpec, type PropValue } from "../lib/api";
 import { applyUiTheme, copySelectionCode, deleteSelection, duplicateSelection, openInEditor, wrapSelection, zoomToSelection } from "../lib/actions";
@@ -15,6 +15,8 @@ import { AgentTab } from "./AgentTab";
 import { openShare } from "./ShareDialog";
 import { openShot } from "./ShotDialog";
 import { SessionButton } from "./LiveSession";
+import { openLibraries } from "./LibrariesDialog";
+import { togglePanel } from "./panels";
 
 export function RightPanel() {
   const tab = useStore((s) => s.rightTab);
@@ -25,6 +27,11 @@ export function RightPanel() {
     <aside className="panel right">
       {/* the canvas's actions first, then the panel's tabs: room for who's here and the live timer */}
       <div className="panel-actions">
+        <Tip label="Hide panel (⌘\\ or ⌘. hides both)">
+          <button className="icon-btn sm" onClick={() => togglePanel("right")} aria-label="Hide right panel" style={{ marginRight: "auto" }}>
+            <PanelRightClose size={14} />
+          </button>
+        </Tip>
         <SessionButton />
         <button className="btn primary share-btn" onClick={openShare} title="Share a link with clients">
           Share
@@ -357,7 +364,14 @@ function NodeInspector({ node }: { node: CanvasNode }) {
             </button>
           </>
         ) : node.kind === "component" ? (
-          <p className="faint" style={{ margin: 0 }}>Not in the component catalog. Props are shown as written.</p>
+          <>
+            <p className="faint" style={{ margin: 0 }}>Not in the component catalog. Props are shown as written.</p>
+            {node.children.length === 0 && (
+              <button className="btn outline" style={{ marginTop: 8 }} onClick={() => openLibraries("icons", { id: node.id, label: node.name })}>
+                Swap icon…
+              </button>
+            )}
+          </>
         ) : null}
       </Section>
       {node.kind === "component" && <PropsSection node={node} spec={spec} />}
@@ -377,6 +391,7 @@ function literalOf(v: PropValue | undefined): Literal | undefined {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const ICON_JSX = /^<[A-Z][\w.]*\s*\/>$/;
 
 function PropsSection({ node, spec }: { node: CanvasNode; spec?: ComponentSpec }) {
   const canvas = useStore((s) => s.canvas)!;
@@ -386,6 +401,13 @@ function PropsSection({ node, spec }: { node: CanvasNode; spec?: ComponentSpec }
   const extra = Object.keys(node.props).filter((k) => k !== "className" && k !== "children" && k !== "data-name" && !specs.some((p) => p.name === k));
   if (!specs.length && !extra.length) return null;
   const presets = spec?.presets ?? [];
+  // a prop holding one self-closing component (icon={<Plus />}), or an empty prop named like an icon
+  const iconPicker = (name: string) => {
+    const v = node.props[name];
+    const holdsIcon = v?.kind === "expression" && ICON_JSX.test(v.code.trim());
+    const emptyIconProp = v === undefined && /icon/i.test(name);
+    return holdsIcon || emptyIconProp ? () => openLibraries("icons", { id: node.id, prop: name, label: `${node.name}.${name}` }) : undefined;
+  };
   const activePreset = presets.find((p) => Object.entries(p.props).every(([k, v]) => same(literalOf(node.props[k]) ?? specs.find((x) => x.name === k)?.default, v)));
   return (
     <Section title="Props">
@@ -405,7 +427,7 @@ function PropsSection({ node, spec }: { node: CanvasNode; spec?: ComponentSpec }
       {specs
         .filter((p) => !p.advanced)
         .map((p) => (
-          <PropControl key={p.name} spec={p} value={node.props[p.name]} onChange={(v) => set(p.name, v)} />
+          <PropControl key={p.name} spec={p} value={node.props[p.name]} onChange={(v) => set(p.name, v)} onPickIcon={iconPicker(p.name)} />
         ))}
       {specs.some((p) => p.advanced) && (
         <details className="advanced" open={specs.some((p) => p.advanced && node.props[p.name] !== undefined)}>
@@ -413,12 +435,12 @@ function PropsSection({ node, spec }: { node: CanvasNode; spec?: ComponentSpec }
           {specs
             .filter((p) => p.advanced)
             .map((p) => (
-              <PropControl key={p.name} spec={p} value={node.props[p.name]} onChange={(v) => set(p.name, v)} />
+              <PropControl key={p.name} spec={p} value={node.props[p.name]} onChange={(v) => set(p.name, v)} onPickIcon={iconPicker(p.name)} />
             ))}
         </details>
       )}
       {extra.map((k) => (
-        <PropControl key={k} spec={{ name: k, type: inferType(node.props[k]), optional: true, typeText: "" }} value={node.props[k]} onChange={(v) => set(k, v)} />
+        <PropControl key={k} spec={{ name: k, type: inferType(node.props[k]), optional: true, typeText: "" }} value={node.props[k]} onChange={(v) => set(k, v)} onPickIcon={iconPicker(k)} />
       ))}
       {node.spreads > 0 && <p className="faint" style={{ margin: "8px 0 0" }}>Has spread props, so some values come from code.</p>}
     </Section>
@@ -436,7 +458,7 @@ function inferType(v: PropValue | undefined): PropSpec["type"] {
 
 const pretty = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 
-function PropControl({ spec, value, onChange }: { spec: PropSpec; value: PropValue | undefined; onChange: (v: Literal) => void }) {
+function PropControl({ spec, value, onChange, onPickIcon }: { spec: PropSpec; value: PropValue | undefined; onChange: (v: Literal) => void; onPickIcon?: () => void }) {
   const isSet = value !== undefined;
   const lit = literalOf(value);
   const label = pretty(spec.name);
@@ -451,7 +473,13 @@ function PropControl({ spec, value, onChange }: { spec: PropSpec; value: PropVal
   );
 
   let control: React.ReactNode;
-  if (value?.kind === "expression") {
+  if (onPickIcon) {
+    control = (
+      <button className="btn outline" onClick={onPickIcon} aria-label={`Choose ${label}`}>
+        {value?.kind === "expression" ? value.code.trim().replace(/^<|\s*\/>$/g, "") : "Choose icon…"}
+      </button>
+    );
+  } else if (value?.kind === "expression") {
     control = (
       <Tip label={value.code}>
         <div className="field readonly">{`{${value.code}}`}</div>

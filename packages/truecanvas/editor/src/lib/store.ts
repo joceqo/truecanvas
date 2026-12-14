@@ -71,7 +71,8 @@ interface State {
   /** Create / New component dialog */
   componentDialog: { from: string | null } | null;
   /** the Libraries dialog (icon sets, shadcn/ui) and its tab */
-  libraryDialog: { tab: "icons" | "shadcn" } | null;
+  /** `target`: the icon picker replaces that layer (or sets that prop) instead of inserting. */
+  libraryDialog: { tab: "icons" | "shadcn"; target?: { id: string; prop?: string; label: string } } | null;
   shareDialog: boolean;
   /** the Shot dialog, open on a frame */
   shotDialog: { frame: string } | null;
@@ -98,6 +99,8 @@ interface State {
   frameErrors: Record<string, string | null>;
   frameReady: Record<string, boolean>;
   layoutTick: number;
+  /** Where « Edit main component » came from, so the components page can offer a way back. */
+  returnTo: { canvas: string; selection: string[]; camera: Camera } | null;
 
   tool: Tool;
   camera: Camera;
@@ -106,6 +109,10 @@ interface State {
   motionPaused: boolean;
   /** frame being played: one screen tall, scrolling inside, so scroll animations run */
   playing: string | null;
+  /** React Grab on in every frame (workbench fork) */
+  grab: boolean;
+  /** frame shown alone, full screen (workbench fork) */
+  fullscreen: string | null;
   deviceChrome: boolean;
   leftTab: "layers" | "components";
   rightTab: "design" | "comments" | "agent";
@@ -216,12 +223,15 @@ export const useStore = create<State & Actions>((set, get) => ({
   frameErrors: {},
   frameReady: {},
   layoutTick: 0,
+  returnTo: null,
   tool: "select",
   camera: { x: 0, y: 0, zoom: 1 },
   canvasTheme: stored<ThemeMode>("tc:canvasTheme", "system"),
   uiTheme: stored<ThemeMode>("tc:uiTheme", "system"),
   motionPaused: stored<boolean>("tc:motionPaused", false),
   playing: null,
+  grab: false,
+  fullscreen: null,
   deviceChrome: stored<boolean>("tc:deviceChrome", true),
   leftTab: "layers",
   rightTab: "design",

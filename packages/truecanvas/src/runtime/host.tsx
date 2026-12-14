@@ -94,6 +94,13 @@ function Notice({ title, body }: { title: string; body: string }) {
     <div data-tc-frame="" style={{ font: "13px/1.5 system-ui, sans-serif", padding: 24, color: "#b42318", background: "#fff5f5", minHeight: 120 }}>
       <strong style={{ display: "block", marginBottom: 4 }}>{title}</strong>
       <span style={{ whiteSpace: "pre-wrap", color: "#7a271a" }}>{body}</span>
+      <button
+        type="button"
+        onClick={() => location.reload()}
+        style={{ display: "block", marginTop: 12, font: "inherit", padding: "4px 10px", borderRadius: 6, border: "1px solid #f0b8b0", background: "#fff", color: "#7a271a", cursor: "pointer" }}
+      >
+        Reload frame
+      </button>
     </div>
   );
 }
@@ -178,7 +185,7 @@ function tcId(f: Fiber): string | null {
 
 /** The *current* HostRoot fiber. DOM nodes may point at stale alternates; the root never lies. */
 function currentRoot(): Fiber | null {
-  for (const node of [document, document.documentElement, document.body, document.getElementById("__next")]) {
+  for (const node of [document, document.documentElement, document.body, document.getElementById("__next"), document.getElementById("tc-root")]) {
     if (!node) continue;
     for (const key in node) {
       if (key.startsWith("__reactContainer$")) {
@@ -545,7 +552,7 @@ function startBridge({ frame, setTheme, replay }: { frame: string | null; setThe
     // copying, cutting or selecting text in the app is the app's business
     const mod = e.metaKey || e.ctrlKey;
     if (mod && /^[cxa]$/i.test(e.key) && (window.getSelection()?.toString() || e.key.toLowerCase() === "a")) return;
-    if (e.key === "Escape" || mod || /^[vhfp]$/i.test(e.key)) {
+    if (e.key === "Escape" || mod || /^[vhfpg]$/i.test(e.key)) {
       post({ type: "tc:key", key: e.key, code: e.code, meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey });
     }
   };

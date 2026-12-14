@@ -32,6 +32,26 @@ export const FrameView = memo(function FrameView({ frame, x: posX, y: posY, widt
     if (!live) return;
     return () => forgetFrameReady(frame.frameName);
   }, [live, frame.frameName]);
+  // A frame that threw stays on its error notice: React only retries a failed boundary when Fast
+  // Refresh re-runs it, which an error coming from an imported module (a missing export, a missing
+  // provider) never gets. Once the canvas changes, load the frame again so the fix shows up.
+  const rev = useStore((s) => s.doc?.rev);
+  const erroredAt = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!error) {
+      erroredAt.current = undefined;
+      return;
+    }
+    if (erroredAt.current === undefined) {
+      erroredAt.current = rev;
+      return;
+    }
+    const el = iframeRef.current;
+    if (el && rev !== erroredAt.current) {
+      erroredAt.current = rev;
+      el.src = el.src;
+    }
+  }, [error, rev]);
   // the theme in the URL only matters for the first paint; later changes are sent as messages
   const initialTheme = useRef(theme);
   const src = useMemo(
@@ -48,6 +68,10 @@ export const FrameView = memo(function FrameView({ frame, x: posX, y: posY, widt
     wasPlaying.current = playing;
     send(frame.frameName, { type: "tc:play", on: playing });
   }, [playing, ready, frame.frameName]);
+  const grab = useStore((s) => s.grab);
+  useEffect(() => {
+    if (ready) send(frame.frameName, { type: "tc:grab", on: grab });
+  }, [grab, ready, frame.frameName]);
   useEffect(() => {
     if (ready) send(frame.frameName, { type: "tc:theme", theme });
   }, [theme, ready, frame.frameName]);

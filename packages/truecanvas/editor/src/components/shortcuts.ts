@@ -1,7 +1,9 @@
 import { ELEMENTS, insertElement } from "../lib/elements";
+import { toggleUi } from "./panels";
 import { openComponentDialog } from "./ComponentDialog";
 import { useStore } from "../lib/store";
 import { toggleMotion } from "./Toolbar";
+import { toggleGrab, setGrab, openFullscreen, closeFullscreen } from "./globalTools";
 import {
   copySelectionCode,
   deleteSelection,
@@ -43,6 +45,9 @@ export const SHORTCUTS: [string, string][] = [
   ["Zoom to selection", "⇧2"],
   ["Actual size", "⇧0"],
   ["Undo / Redo", "⌘Z / ⇧⌘Z"],
+  ["Show / hide panels", "⌘\\ or ⌘."],
+  ["React Grab (every frame)", "⇧G"],
+  ["Frame full screen", "⇧F"],
 ];
 
 /** Returns true when handled. Works for real key events and ones forwarded from frames. */
@@ -52,6 +57,7 @@ export function handleShortcut(k: KeyLike): boolean {
   const key = k.key.length === 1 ? k.key.toLowerCase() : k.key;
 
   if (mod) {
+    if (k.code === "Backslash" || key === "\\" || key === "." || k.code === "Period") return toggleUi(), true;
     if (k.alt && key === "k") return openComponentDialog(true), true;
     if (key === "z" && !k.shift) return void s.undo(), true;
     if ((key === "z" && k.shift) || key === "y") return void s.redo(), true;
@@ -77,6 +83,8 @@ export function handleShortcut(k: KeyLike): boolean {
   if (k.shift && key === "a") return wrapSelection(), true;
   if (k.shift && key === "Enter") return selectParent(), true;
   if (k.shift && key === "p") return toggleMotion(), true;
+  if (k.shift && key === "g") return toggleGrab(), true;
+  if (k.shift && key === "f") return openFullscreen(), true;
 
   switch (key) {
     case "t":
@@ -92,6 +100,8 @@ export function handleShortcut(k: KeyLike): boolean {
     case "p":
       return s.set({ tool: s.tool === "interact" ? "select" : "interact", hover: null }), true;
     case "Escape":
+      if (s.fullscreen) return closeFullscreen(), true;
+      if (s.grab) return setGrab(false), true;
       if (s.editingText) return s.set({ editingText: null }), true;
       if (s.playing) return s.set({ playing: null }), true;
       if (s.draftComment || s.openThread) return s.set({ draftComment: null, openThread: null }), true;
@@ -122,3 +132,4 @@ export function handleShortcut(k: KeyLike): boolean {
   }
   return false;
 }
+

@@ -13,8 +13,8 @@ import { Dialog } from "./Dialog";
 
 export type LibraryTab = "icons" | "shadcn";
 
-export function openLibraries(tab: LibraryTab = "icons") {
-  useStore.setState({ libraryDialog: { tab } });
+export function openLibraries(tab: LibraryTab = "icons", target?: { id: string; prop?: string; label: string }) {
+  useStore.setState({ libraryDialog: { tab, target } });
 }
 
 export function LibrariesDialog() {
@@ -141,6 +141,14 @@ function IconPicker({ library, libraries, onLibrary, onMore, onInserted }: { lib
   }, [library, query]);
   const insert = async (name: string) => {
     const s = useStore.getState();
+    const target = s.libraryDialog?.target;
+    if (target && s.canvas) {
+      const ids = target.prop
+        ? await s.run({ op: "set_icon_prop", canvas: s.canvas, id: target.id, prop: target.prop, library, name }, { select: false })
+        : await s.run({ op: "replace_icon", canvas: s.canvas, id: target.id, library, name });
+      if (ids) onInserted();
+      return;
+    }
     const at = insertionPoint();
     if (!s.canvas || !at) return s.toast("Add a frame first: press F and drag on the canvas.", "info");
     const ids = await s.run({ op: "insert_icon", canvas: s.canvas, parent: at.parent, index: at.index, library, name });
@@ -180,7 +188,7 @@ function IconPicker({ library, libraries, onLibrary, onMore, onInserted }: { lib
             ))}
           </div>
           <div className="faint lib-foot">
-            {result.total > result.icons.length ? `Showing ${result.icons.length} of ${result.total}. Search to narrow down.` : `${result.total} icons`} · Inserted after the selection, with its import.
+            {result.total > result.icons.length ? `Showing ${result.icons.length} of ${result.total}. Search to narrow down.` : `${result.total} icons`} · {useStore.getState().libraryDialog?.target ? `Replaces ${useStore.getState().libraryDialog?.target?.label}` : "Inserted after the selection"}, with its import.
           </div>
         </>
       )}

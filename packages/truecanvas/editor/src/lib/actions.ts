@@ -299,6 +299,27 @@ export function applyUiTheme() {
  * needed, waits until its doc has loaded (not a fixed delay), maps ids to the
  * editor's frame-scoped ones, selects them and zooms there.
  */
+/** Back to the page « Edit main component » was opened from: same selection, same camera. */
+export function returnFromComponents() {
+  const s = useStore.getState();
+  const back = s.returnTo;
+  if (!back) return;
+  useStore.setState({ returnTo: null, canvas: back.canvas });
+  const restore = () => {
+    const now = useStore.getState();
+    now.select(back.selection.filter((id) => now.index.has(id)));
+    useStore.setState({ camera: back.camera });
+  };
+  if (s.doc?.name === back.canvas) return restore();
+  const stop = useStore.subscribe((now) => {
+    if (now.doc?.name !== back.canvas) return;
+    stop();
+    clearTimeout(giveUp);
+    restore();
+  });
+  const giveUp = setTimeout(stop, 10_000);
+}
+
 export function revealOnCanvas(canvas: string, ids: string[], opts: { zoom?: boolean } = {}) {
   const show = () => {
     const s = useStore.getState();

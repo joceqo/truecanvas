@@ -7,6 +7,8 @@ import { Menu, type MenuItem } from "./Menu";
 import { ELEMENTS, insertElement } from "../lib/elements";
 import { openComponentDialog } from "./ComponentDialog";
 import { openLibraries } from "./LibrariesDialog";
+import { Crosshair, Maximize2 } from "lucide-react";
+import { toggleGrab, openFullscreen } from "./globalTools";
 
 export const ELEMENT_ICONS: Record<string, React.ReactNode> = {
   text: <Type size={14} />,
@@ -58,6 +60,7 @@ export function Toolbar() {
   const zoom = useStore((s) => s.camera.zoom);
   const theme = useStore((s) => s.canvasTheme);
   const paused = useStore((s) => s.motionPaused);
+  const grab = useStore((s) => s.grab);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [insert, setInsert] = useState<{ x: number; y: number } | null>(null);
   const themeIcon = theme === "system" ? <Monitor size={16} /> : theme === "light" ? <Sun size={16} /> : <Moon size={16} />;
@@ -95,6 +98,16 @@ export function Toolbar() {
           }}
         >
           {themeIcon}
+        </button>
+      </Tip>
+      <Tip label="React Grab in every frame" kbd="⇧G">
+        <button className={`icon-btn${grab ? " on" : ""}`} aria-label="React Grab in every frame" aria-pressed={grab} onClick={toggleGrab}>
+          <Crosshair size={15} />
+        </button>
+      </Tip>
+      <Tip label="Selected frame full screen" kbd="⇧F">
+        <button className="icon-btn" aria-label="Selected frame full screen" onClick={() => openFullscreen()}>
+          <Maximize2 size={15} />
         </button>
       </Tip>
       <Tip label={paused ? "Play animations" : "Pause animations"} kbd="⇧P">

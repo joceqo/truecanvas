@@ -1,6 +1,8 @@
 /* The right-click menu for layers (canvas and layers panel). */
 import { fileName } from "./canvasShared";
-import { Component, ArrowUpFromLine, Play, RotateCcw, Code2, Copy, CopyPlus, CornerLeftUp, ExternalLink, FileCode2, FlaskConical, LayoutList, Trash2 } from "lucide-react";
+import { Maximize2 } from "lucide-react";
+import { openFullscreen } from "./globalTools";
+import { Component, Hash, MapPin, ArrowUpFromLine, Play, RotateCcw, Code2, Copy, CopyPlus, CornerLeftUp, ExternalLink, FileCode2, FlaskConical, LayoutList, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { applyToPage, exploreCopy, copySelectionCode, deleteSelection, duplicateSelection, kbd, openInEditor, playFrame, replayFrame, selectParent, wrapSelection } from "../lib/actions";
 import { api } from "../lib/api";
@@ -24,6 +26,7 @@ export function CanvasMenu({ x, y, onClose, extra = [] }: { x: number; y: number
     ...(frame
       ? [
           { label: `Play ${frame.frameName}`, icon: <Play size={14} />, onSelect: () => playFrame(frame.frameName) },
+          { label: "Full screen", icon: <Maximize2 size={14} />, kbd: "⇧F", onSelect: () => openFullscreen(frame.frameName) },
           { label: "Replay animations", icon: <RotateCcw size={14} />, onSelect: () => replayFrame(frame.frameName) },
           "sep" as const,
         ]
@@ -34,6 +37,12 @@ export function CanvasMenu({ x, y, onClose, extra = [] }: { x: number; y: number
     ...(single?.parent ? [{ label: "Select parent", icon: <CornerLeftUp size={14} />, kbd: "⇧Enter", onSelect: selectParent }] : []),
     "sep",
     { label: "Copy as JSX", icon: <Copy size={14} />, kbd: kbd.copy, onSelect: () => void copySelectionCode() },
+    ...(single
+      ? [
+          { label: "Copy ID", icon: <Hash size={14} />, onSelect: () => void copyText(single.node.id, "ID copied") },
+          { label: "Copy file:line", icon: <MapPin size={14} />, onSelect: () => void copyText(`${s.doc?.file ?? ""}:${single.node.line}:${single.node.col}`, "Location copied") },
+        ]
+      : []),
     { label: "Show this layer in code", icon: <ExternalLink size={14} />, onSelect: () => openInEditor(single?.node.id) },
     ...(single && single.node.kind === "component" && s.components.some((c) => c.name === single.node.name && !c.library)
       ? [
@@ -54,4 +63,14 @@ export function goToComponent(name: string) {
   const s = useStore.getState();
   const spec = s.components.find((c) => c.name === name);
   if (spec) void api.openFile(spec.file).catch((e) => s.toast((e as Error).message));
+}
+
+async function copyText(text: string, done: string) {
+  const s = useStore.getState();
+  try {
+    await navigator.clipboard.writeText(text);
+    s.toast(`${done}: ${text}`);
+  } catch (e) {
+    s.toast((e as Error).message);
+  }
 }

@@ -31,6 +31,8 @@ export type Command =
   | { op: "insert_jsx"; canvas: string; parent: string; index?: number; jsx: string }
   | { op: "insert_component"; canvas: string; parent: string; index?: number; component: string; props?: Record<string, Literal>; text?: string }
   | { op: "insert_icon"; canvas: string; parent: string; index?: number; library: string; name: string; className?: string }
+  | { op: "replace_icon"; canvas: string; id: string; library: string; name: string }
+  | { op: "set_icon_prop"; canvas: string; id: string; prop: string; library: string; name: string }
   | { op: "replace"; canvas: string; id: string; jsx: string }
   | { op: "duplicate"; canvas: string; ids: string[] }
   | { op: "delete"; canvas: string; ids: string[] }
@@ -448,7 +450,7 @@ export class Workspace {
     const doc = parse(before);
     if (!doc) throw new EditError(`${rel} has data or logic in its component now, so it can't be edited from the canvas. Explore a copy instead.`);
 
-    if (cmd.op === "insert_icon") {
+    if (cmd.op === "insert_icon" || cmd.op === "replace_icon" || cmd.op === "set_icon_prop") {
       // the name must be a real icon of an installed library
       const icon = cmd;
       const lib = iconLibrary(icon.library);
@@ -637,6 +639,8 @@ export class Workspace {
       case "insert_jsx":
       case "insert_component":
       case "insert_icon":
+      case "replace_icon":
+      case "set_icon_prop":
       case "replace":
       case "duplicate":
       case "delete":
@@ -737,6 +741,24 @@ export class Workspace {
         const className = cmd.className?.trim() ?? "size-4";
         ed.insertChild(parent, cmd.index, `<${local}${className ? ` className=${JSON.stringify(className)}` : ""} />`);
         return `Inserted ${cmd.name} icon`;
+      }
+      case "replace_icon": {
+        // swaps the selected icon for another, keeping its className
+        const { node } = ed.node(cmd.id);
+        const lib = iconLibrary(cmd.library)!;
+        const local = ed.importAs(cmd.name, lib.from, `${cmd.name.replace(/Icon$/, "")}Icon`);
+        const cls = node.props.className;
+        const className = cls?.kind === "string" ? ` className=${JSON.stringify(cls.value)}` : "";
+        ed.replace(node, `<${local}${className} />`);
+        return `Replaced ${node.name} with ${cmd.name}`;
+      }
+      case "set_icon_prop": {
+        // an icon passed as a prop: icon={<Plus />}
+        const { node } = ed.node(cmd.id);
+        const lib = iconLibrary(cmd.library)!;
+        const local = ed.importAs(cmd.name, lib.from, `${cmd.name.replace(/Icon$/, "")}Icon`);
+        ed.setProp(node, cmd.prop, undefined, { raw: `<${local} />` });
+        return `Set ${cmd.prop} to ${cmd.name}`;
       }
       case "replace": {
         const { node } = ed.node(cmd.id);

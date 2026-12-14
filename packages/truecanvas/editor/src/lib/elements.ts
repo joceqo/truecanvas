@@ -56,6 +56,8 @@ export async function insertElement(el: ElementDef) {
 /** Opens a component's main frame on the "components" page (made on first use). */
 export async function editComponent(name: string) {
   const s = useStore.getState();
+  // remember the page we leave (not when already on the components page) for the « back » button
+  if (s.canvas && s.canvas !== "components") useStore.setState({ returnTo: { canvas: s.canvas, selection: s.selection, camera: s.camera } });
   try {
     const res = await api.command({ op: "add_component_frame", canvas: "components", component: name });
     if (s.canvas === "components") s.setDoc(res.doc);

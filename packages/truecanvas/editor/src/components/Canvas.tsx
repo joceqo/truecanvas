@@ -13,6 +13,9 @@ import { Overlay, textTarget } from "./CanvasOverlay";
 import { CanvasMenu } from "./CanvasMenu";
 import { sendSessionCursor } from "./LiveSession";
 
+/** Frames loading at the same time; the others wait their turn (see the mount logic below). */
+const MAX_LOADING_FRAMES = 3;
+
 export function CanvasView() {
   const doc = useStore((s) => s.doc);
   const camera = useStore((s) => s.camera);
@@ -458,7 +461,33 @@ export function CanvasView() {
     return out;
   }, [frames, camera, size, framePos]);
   const mounted = useRef(new Set<string>());
-  for (const name of visible) mounted.current.add(name);
+  // Every frame is a whole copy of the app: mounting all visible frames at once makes them share the
+  // CPU and none shows up quickly. Load a few at a time, nearest to the middle of the screen first; a
+  // frame that is ready (or failed) stays mounted and frees its slot for the next one.
+  const frameReady = useStore((s) => s.frameReady);
+  const frameErrors = useStore((s) => s.frameErrors);
+  const settledFrame = (name: string) => !!frameReady[name] || !!frameErrors[name];
+  const byDistance = [...visible].sort((a, b) => {
+    const d = (name: string) => {
+      const f = frames.find((x) => x.frameName === name)!;
+      const p = framePos(f);
+      const cx = camera.x + (p.x + p.width / 2) * camera.zoom - size.width / 2;
+      const cy = camera.y + p.y * camera.zoom - size.height / 2;
+      return cx * cx + cy * cy;
+    };
+    return d(a) - d(b);
+  });
+  // frames of another canvas (or deleted ones) must not hold a loading slot: after switching pages they
+  // never report ready here, and would keep the new page's frames from ever mounting
+  const names = new Set(frames.map((f) => f.frameName));
+  for (const name of [...mounted.current]) if (!names.has(name)) mounted.current.delete(name);
+  let loading = [...mounted.current].filter((n) => !settledFrame(n)).length;
+  for (const name of byDistance) {
+    if (mounted.current.has(name)) continue;
+    if (loading >= MAX_LOADING_FRAMES) break;
+    mounted.current.add(name);
+    loading++;
+  }
   // unmount frames that drifted far off-screen when there are many
   if (mounted.current.size > 12) for (const name of [...mounted.current]) if (!visible.has(name)) mounted.current.delete(name);
 

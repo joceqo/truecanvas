@@ -104,6 +104,8 @@ export type Command =
   | { op: "insert_jsx"; canvas: string; parent: string; index?: number; jsx: string }
   | { op: "insert_component"; canvas: string; parent: string; index?: number; component: string; props?: Record<string, Literal>; text?: string }
   | { op: "insert_icon"; canvas: string; parent: string; index?: number; library: string; name: string; className?: string }
+  | { op: "replace_icon"; canvas: string; id: string; library: string; name: string }
+  | { op: "set_icon_prop"; canvas: string; id: string; prop: string; library: string; name: string }
   | { op: "replace"; canvas: string; id: string; jsx: string }
   | { op: "duplicate"; canvas: string; ids: string[] }
   | { op: "delete"; canvas: string; ids: string[] }

@@ -15,7 +15,7 @@ export function textTarget(node: import("../lib/api").CanvasNode): { kind: "text
   if (node.kind === "text") return { kind: "text", value: node.text ?? "" };
   if (node.kind !== "component" && node.kind !== "element") return null;
   if (node.children.length && node.children.every((c) => c.kind === "text")) return { kind: "text", value: node.children.map((c) => c.text).join(" ") };
-  for (const prop of ["title", "label", "text", "name", "placeholder"]) {
+  for (const prop of ["title", "label", "text", "name", "placeholder", "url", "href"]) {
     const v = node.props[prop];
     if (v?.kind === "string") return { kind: "prop", prop, value: v.value };
   }

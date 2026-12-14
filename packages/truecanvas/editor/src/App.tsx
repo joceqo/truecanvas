@@ -3,13 +3,16 @@ import { AlertCircle, LoaderCircle, RefreshCw } from "lucide-react";
 import { api, subscribe, type RoomEvent, type ServerEvent } from "./lib/api";
 import { useStore, agentLabel, type Camera } from "./lib/store";
 import { refreshRects } from "./lib/bridge";
-import { applyUiTheme, cachedHeights, cameraShowsFrames, revealOnCanvas, setCamera, startAutoFit } from "./lib/actions";
+import { applyUiTheme, cachedHeights, cameraShowsFrames, returnFromComponents, revealOnCanvas, setCamera, startAutoFit } from "./lib/actions";
 import { CanvasView } from "./components/Canvas";
 import { LeftPanel } from "./components/LeftPanel";
+import { ArrowLeft, PanelLeftOpen, PanelRightOpen } from "lucide-react";
+import { togglePanel, usePanels } from "./components/panels";
 import { RightPanel } from "./components/RightPanel";
 import { agentColor, loadLayerFlags } from "./lib/store";
 import { loadComments, loadGit, loadPr, markDesignChanged } from "./lib/sync";
 import { Toolbar } from "./components/Toolbar";
+import { FullscreenFrame } from "./components/globalTools";
 import { CompareBar } from "./components/Compare";
 import { ReviewSheet } from "./components/GitPanel";
 import { ComponentDialog } from "./components/ComponentDialog";
@@ -165,6 +168,8 @@ export function App() {
       <LeftPanel />
       <main style={{ position: "relative", minWidth: 0, display: "grid" }}>
         <CanvasView />
+        <PanelReopeners />
+        <ReturnFromComponents />
         <CompareBar />
         <ReviewSheet />
         <ComponentDialog />
@@ -172,6 +177,7 @@ export function App() {
         <ShareDialog />
         <ShotDialog />
         <Toolbar />
+        <FullscreenFrame />
         {appStatus === "starting" && (
           <div className="banner" role="status">
             <LoaderCircle size={14} className="spin-working" />
@@ -408,4 +414,34 @@ function onEvent(e: ServerEvent) {
       revealOnCanvas(e.canvas, e.ids);
       break;
   }
+}
+
+/** Shown on the canvas edges while a side panel is hidden. */
+/** On the components page after « Edit main component »: the way back to the page it was opened from. */
+function ReturnFromComponents() {
+  const back = useStore((s) => (s.canvas === "components" ? s.returnTo : null));
+  if (!back) return null;
+  return (
+    <button className="return-from-components" onClick={returnFromComponents} title="Back to the page this component was opened from">
+      <ArrowLeft size={14} /> Back to {back.canvas}
+    </button>
+  );
+}
+
+function PanelReopeners() {
+  const { left, right } = usePanels();
+  return (
+    <>
+      {left && (
+        <button className="icon-btn panel-reopen left" onClick={() => togglePanel("left")} aria-label="Show left panel" title="Show left panel (⌘\\ or ⌘.)">
+          <PanelLeftOpen size={16} />
+        </button>
+      )}
+      {right && (
+        <button className="icon-btn panel-reopen right" onClick={() => togglePanel("right")} aria-label="Show right panel" title="Show right panel (⌘\\ or ⌘.)">
+          <PanelRightOpen size={16} />
+        </button>
+      )}
+    </>
+  );
 }

@@ -141,6 +141,9 @@ export function installBridge() {
         }
         break;
       }
+      case "tc:grab:off":
+        void import("../components/globalTools").then((m) => m.setGrab(false));
+        break;
       case "tc:ready":
         useStore.setState({ frameReady: { ...store.frameReady, [name]: true }, frameErrors: { ...store.frameErrors, [name]: null } });
         break;

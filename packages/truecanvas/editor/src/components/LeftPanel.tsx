@@ -1,3 +1,6 @@
+import { PanelLeftClose } from "lucide-react";
+import { togglePanel } from "./panels";
+import { Tip } from "./controls";
 import { memo, useEffect, useMemo, useRef, useState, createContext, useContext } from "react";
 import { Braces, Brackets, ChevronRight, Columns3, Component, Eye, EyeOff, Frame, LayoutGrid, Lock, LockOpen, Pencil, Rows3, Search, Square, Type, X } from "lucide-react";
 import { BranchPill } from "./GitPanel";
@@ -24,6 +27,11 @@ export function LeftPanel() {
         </span>
         <span style={{ marginLeft: "auto" }} />
         <BranchPill />
+        <Tip label="Hide panel (⌘\\ or ⌘. hides both)">
+          <button className="icon-btn sm" onClick={() => togglePanel("left")} aria-label="Hide left panel">
+            <PanelLeftClose size={14} />
+          </button>
+        </Tip>
       </div>
       <Pages />
       <div style={{ padding: "8px 10px" }}>
