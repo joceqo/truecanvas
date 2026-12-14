@@ -663,7 +663,7 @@ export async function startServer(ws: Workspace) {
   const onCanvasFile = (filename: string | null) => {
     if (!filename) return;
     if (filename.endsWith(".comments.json")) {
-      ws.commentsChanged(filename.slice(0, -".comments.json".length));
+      ws.commentsChanged(path.basename(filename).slice(0, -".comments.json".length));
       return;
     }
     clearTimeout(pending.get(filename));
@@ -694,7 +694,8 @@ export async function startServer(ws: Workspace) {
     canvasWatcher = null;
     watchedIno = ino;
     if (ino === null) return;
-    canvasWatcher = fs.watch(canvasDir, (_event, filename) => onCanvasFile(filename));
+    // recursive: canvases can live one folder down (src/canvas/shared/…)
+    canvasWatcher = fs.watch(canvasDir, { recursive: true }, (_event, filename) => onCanvasFile(filename));
     canvasWatcher.on("error", () => {
       canvasWatcher?.close();
       canvasWatcher = null;

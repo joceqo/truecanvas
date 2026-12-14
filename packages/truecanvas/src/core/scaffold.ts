@@ -5,13 +5,29 @@ import type { TruecanvasConfig } from "./config.js";
 
 export const CANVAS_SUFFIX = ".canvas.tsx";
 
+/**
+ * Canvas files, relative to canvasDir: at its root and one folder down (e.g. `shared/x.canvas.tsx`
+ * committed, the rest git-ignored). The folder only organises files: a canvas is still named by its
+ * file name, so names stay unique across folders (the first one found wins).
+ */
 export function canvasFiles(config: TruecanvasConfig): string[] {
   const dir = path.join(config.root, config.canvasDir);
   if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith(CANVAS_SUFFIX))
-    .sort((a, b) => canvasNameOf(a).localeCompare(canvasNameOf(b)));
+  const files: string[] = [];
+  const seen = new Set<string>();
+  const add = (rel: string) => {
+    const name = canvasNameOf(rel);
+    if (seen.has(name)) return;
+    seen.add(name);
+    files.push(rel);
+  };
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const e of entries) if (e.isFile() && e.name.endsWith(CANVAS_SUFFIX)) add(e.name);
+  for (const e of entries) {
+    if (!e.isDirectory() || e.name === "node_modules" || e.name.startsWith(".")) continue;
+    for (const f of fs.readdirSync(path.join(dir, e.name))) if (f.endsWith(CANVAS_SUFFIX)) add(posix(path.join(e.name, f)));
+  }
+  return files.sort((a, b) => canvasNameOf(a).localeCompare(canvasNameOf(b)));
 }
 
 export function canvasNameOf(file: string) {
@@ -26,7 +42,9 @@ export function assertCanvasName(name: string): string {
 
 export function canvasPath(config: TruecanvasConfig, name: string) {
   assertCanvasName(name);
-  return path.join(config.root, config.canvasDir, `${name}${CANVAS_SUFFIX}`);
+  // an existing canvas may live in a sub-folder; a new one is created at the root
+  const found = canvasFiles(config).find((f) => canvasNameOf(f) === name);
+  return path.join(config.root, config.canvasDir, found ?? `${name}${CANVAS_SUFFIX}`);
 }
 
 function writeIfChanged(file: string, content: string) {

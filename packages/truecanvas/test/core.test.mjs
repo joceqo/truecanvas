@@ -1032,3 +1032,19 @@ test("server: serves the editor and its assets, refuses paths outside, binds to 
     child.kill();
   }
 });
+
+test("canvases one folder down (fork tsa): listed by file name, routed, found again", () => {
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), "truecanvas-subdir-"));
+  fs.writeFileSync(path.join(proj, "package.json"), JSON.stringify({ dependencies: { react: "19.0.0" }, devDependencies: { vite: "8.0.0" } }));
+  fs.mkdirSync(path.join(proj, "src/canvas/shared"), { recursive: true });
+  fs.writeFileSync(path.join(proj, "src/canvas/shared/design-system.canvas.tsx"), CANVAS);
+  fs.writeFileSync(path.join(proj, "src/canvas/essai.canvas.tsx"), CANVAS);
+  const config = loadConfig(proj);
+  const ws = new Workspace(config);
+  assert.deepEqual(ws.canvases(), ["design-system", "essai"], "names stay plain file names");
+  assert.equal(ws.file("design-system"), path.join(proj, "src/canvas/shared/design-system.canvas.tsx"));
+  assert.equal(ws.file("nouvelle"), path.join(proj, "src/canvas/nouvelle.canvas.tsx"), "a new canvas goes to the root");
+  syncRoute(config);
+  const registry = fs.readFileSync(path.join(proj, ".truecanvas/canvases.tsx"), "utf8");
+  assert.match(registry, /"design-system": lazy\(\(\) => import\("[^"]*\/shared\/design-system\.canvas"\)\)/);
+});

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { TruecanvasConfig } from "./config.js";
-import { assertCanvasName } from "./scaffold.js";
+import { assertCanvasName, canvasPath } from "./scaffold.js";
 
 export interface CommentAuthor {
   name: string;
@@ -50,7 +50,8 @@ export class Comments {
   constructor(private config: TruecanvasConfig) {}
 
   file(canvas: string) {
-    return path.join(this.config.root, this.config.canvasDir, `${assertCanvasName(canvas)}.comments.json`);
+    // next to the canvas file, which may live in a sub-folder (shared/…)
+    return path.join(path.dirname(canvasPath(this.config, canvas)), `${assertCanvasName(canvas)}.comments.json`);
   }
 
   private read(canvas: string): CommentFile {

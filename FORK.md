@@ -4,11 +4,14 @@ Truecanvas 0.7.2 with the patches used on the Tous Ambassadeurs app (Vite + Reac
 large dependency graph). Published as GitHub release tarballs (`0.7.2-tsa.N`), installed with:
 
 ```json
-"truecanvas": "https://github.com/joceqo/truecanvas/releases/download/v0.7.2-tsa.1/truecanvas-0.7.2-tsa.1.tgz"
+"truecanvas": "https://github.com/joceqo/truecanvas/releases/download/v0.7.2-tsa.2/truecanvas-0.7.2-tsa.2.tgz"
 ```
 
 ## What changes compared to 0.7.2
 
+- **Canvases one folder down** — `src/canvas/shared/x.canvas.tsx` is listed like `src/canvas/x.canvas.tsx`
+  (still named by its file name; comments stay next to the file). Lets a project commit `shared/` and
+  git-ignore personal iterations at the root. New canvases are created at the root.
 - **Vite: click selection works** — the runtime also looks for the React root in `#tc-root`
   (Vite mount point), not only `document` / `body` / `#__next`.
 - **Progressive frame loading** — at most 3 frames load at once, closest to the viewport centre first.
