@@ -4651,3 +4651,32 @@ button.mem-chip.on {
 .tc-fullscreen-bar { position: absolute; top: 10px; right: 10px; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 10px; background: rgba(20, 20, 20, 0.78); color: #fff; font-size: 12px; opacity: 0.25; transition: opacity 0.15s; }
 .tc-fullscreen-bar:hover, .tc-fullscreen-bar:focus-within { opacity: 1; }
 .tc-fullscreen-bar .icon-btn { color: #fff; }
+
+/* workbench fork: Pages tree and git colours (like an editor's file tree) */
+.page-folder .name { font-weight: 500; }
+.page-folder .check svg { color: var(--text-3); transition: transform 0.15s; }
+.page-folder .check svg.open { transform: rotate(90deg); }
+.page-row.git-ignored .name { color: var(--text-3); font-style: italic; }
+.page-row.git-untracked .name,
+.page-row.git-added .name { color: var(--success); }
+.page-row.git-modified .name { color: #d97706; }
+
+/* workbench fork: sections */
+.tc-section { position: absolute; border-style: solid; background: color-mix(in srgb, var(--text) 3%, transparent); pointer-events: none; }
+.tc-section-title { position: absolute; left: 0; pointer-events: auto; background: var(--panel); border: 0; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: var(--shadow-sm); }
+.tc-section-title:hover { background: var(--hover); }
+
+/* workbench fork: sections in the layers panel and on the canvas */
+.layer.section { font-weight: 600; }
+.layer.section .icon { color: var(--section-color, var(--text-2)); }
+.layer.section .hint { margin-left: auto; }
+.tc-section.hovered { background: color-mix(in srgb, var(--accent, #3b82f6) 6%, transparent); }
+.tc-section-title { cursor: grab; }
+.tc-section-title:active { cursor: grabbing; }
+input.tc-section-title { cursor: text; font: inherit; font-weight: 600; outline: 2px solid var(--accent, #3b82f6); }
+.tc-section-title { z-index: 5; } /* above the frames of the section above when zoomed far out */
+.layer-search { display: flex; align-items: center; gap: 4px; } .layer-search .field { flex: 1; min-width: 0; }
+/* workbench fork: <FrameBadge> */
+.frame-badge { flex: none; font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; color: var(--text-2); background: var(--panel); white-space: nowrap; pointer-events: none; }
+.layer .frame-badge { margin-left: 6px; }
+.frame-badge-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-left: 4px; }

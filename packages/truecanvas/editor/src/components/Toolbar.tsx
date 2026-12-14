@@ -7,7 +7,8 @@ import { Menu, type MenuItem } from "./Menu";
 import { ELEMENTS, insertElement } from "../lib/elements";
 import { openComponentDialog } from "./ComponentDialog";
 import { openLibraries } from "./LibrariesDialog";
-import { Crosshair, Maximize2 } from "lucide-react";
+import { Crosshair, Maximize2, LayoutDashboard } from "lucide-react";
+import { tidyFrames, autoTidyOn, setAutoTidy } from "../lib/tidy";
 import { toggleGrab, openFullscreen } from "./globalTools";
 
 export const ELEMENT_ICONS: Record<string, React.ReactNode> = {
@@ -61,6 +62,9 @@ export function Toolbar() {
   const theme = useStore((s) => s.canvasTheme);
   const paused = useStore((s) => s.motionPaused);
   const grab = useStore((s) => s.grab);
+  const canvas = useStore((s) => s.canvas);
+  useStore((s) => s.autoTidyRev);
+  const [tidyMenu, setTidyMenu] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [insert, setInsert] = useState<{ x: number; y: number } | null>(null);
   const themeIcon = theme === "system" ? <Monitor size={16} /> : theme === "light" ? <Sun size={16} /> : <Moon size={16} />;
@@ -100,6 +104,34 @@ export function Toolbar() {
           {themeIcon}
         </button>
       </Tip>
+      <Tip label="Arrange frames: remove overlaps" kbd="⇧T">
+        <button
+          className="icon-btn"
+          aria-label="Arrange frames"
+          onClick={(e) => {
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setTidyMenu({ x: r.left - 40, y: r.top - 132 });
+          }}
+        >
+          <LayoutDashboard size={15} />
+        </button>
+      </Tip>
+      {tidyMenu && (
+        <Menu
+          x={tidyMenu.x}
+          y={tidyMenu.y}
+          onClose={() => setTidyMenu(null)}
+          items={[
+            { label: "Remove overlaps", kbd: "⇧T", onSelect: () => void tidyFrames() },
+            { label: "Compact (close the gaps)", onSelect: () => void tidyFrames({ compact: true }) },
+            "sep",
+            {
+              label: `${autoTidyOn(canvas) ? "✓ " : ""}Auto-arrange when sizes change`,
+              onSelect: () => canvas && setAutoTidy(canvas, !autoTidyOn(canvas)),
+            },
+          ]}
+        />
+      )}
       <Tip label="React Grab in every frame" kbd="⇧G">
         <button className={`icon-btn${grab ? " on" : ""}`} aria-label="React Grab in every frame" aria-pressed={grab} onClick={toggleGrab}>
           <Crosshair size={15} />

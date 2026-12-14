@@ -4,6 +4,9 @@ import { openComponentDialog } from "./ComponentDialog";
 import { useStore } from "../lib/store";
 import { toggleMotion } from "./Toolbar";
 import { toggleGrab, setGrab, openFullscreen, closeFullscreen } from "./globalTools";
+import { tidyFrames } from "../lib/tidy";
+import { groupInSection } from "./sectionActions";
+import { collapseLayers } from "../lib/layers";
 import {
   copySelectionCode,
   deleteSelection,
@@ -48,6 +51,9 @@ export const SHORTCUTS: [string, string][] = [
   ["Show / hide panels", "⌘\\ or ⌘."],
   ["React Grab (every frame)", "⇧G"],
   ["Frame full screen", "⇧F"],
+  ["Arrange frames (remove overlaps)", "⇧T"],
+  ["Group in section", "⌘⌥G"],
+  ["Collapse layers", "⌥L"],
 ];
 
 /** Returns true when handled. Works for real key events and ones forwarded from frames. */
@@ -59,6 +65,7 @@ export function handleShortcut(k: KeyLike): boolean {
   if (mod) {
     if (k.code === "Backslash" || key === "\\" || key === "." || k.code === "Period") return toggleUi(), true;
     if (k.alt && key === "k") return openComponentDialog(true), true;
+    if (k.alt && k.code === "KeyG") return void groupInSection(), true;
     if (key === "z" && !k.shift) return void s.undo(), true;
     if ((key === "z" && k.shift) || key === "y") return void s.redo(), true;
     if (key === "d") return duplicateSelection(), true;
@@ -77,6 +84,7 @@ export function handleShortcut(k: KeyLike): boolean {
     return false;
   }
 
+  if (k.alt && k.code === "KeyL") return collapseLayers(), true;
   if (k.shift && k.code === "Digit1") return zoomToFit(), true;
   if (k.shift && k.code === "Digit2") return zoomToSelection(), true;
   if (k.shift && k.code === "Digit0") return zoomTo(1), true;
@@ -85,6 +93,7 @@ export function handleShortcut(k: KeyLike): boolean {
   if (k.shift && key === "p") return toggleMotion(), true;
   if (k.shift && key === "g") return toggleGrab(), true;
   if (k.shift && key === "f") return openFullscreen(), true;
+  if (k.shift && key === "t") return void tidyFrames(), true;
 
   switch (key) {
     case "t":

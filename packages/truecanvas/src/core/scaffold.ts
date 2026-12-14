@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { posix } from "./paths.js";
 import type { TruecanvasConfig } from "./config.js";
@@ -6,28 +7,46 @@ import type { TruecanvasConfig } from "./config.js";
 export const CANVAS_SUFFIX = ".canvas.tsx";
 
 /**
- * Canvas files, relative to canvasDir: at its root and one folder down (e.g. `shared/x.canvas.tsx`
- * committed, the rest git-ignored). The folder only organises files: a canvas is still named by its
- * file name, so names stay unique across folders (the first one found wins).
+ * Canvas files, relative to canvasDir: at its root and in sub-folders (up to 3 levels, e.g.
+ * `shared/design-system/actions.canvas.tsx`). Folders organise the Pages list as a tree; a canvas is
+ * still named by its file name, so names stay unique across folders (the shallowest one wins).
  */
 export function canvasFiles(config: TruecanvasConfig): string[] {
   const dir = path.join(config.root, config.canvasDir);
   if (!fs.existsSync(dir)) return [];
   const files: string[] = [];
   const seen = new Set<string>();
-  const add = (rel: string) => {
-    const name = canvasNameOf(rel);
-    if (seen.has(name)) return;
-    seen.add(name);
-    files.push(rel);
-  };
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const e of entries) if (e.isFile() && e.name.endsWith(CANVAS_SUFFIX)) add(e.name);
-  for (const e of entries) {
-    if (!e.isDirectory() || e.name === "node_modules" || e.name.startsWith(".")) continue;
-    for (const f of fs.readdirSync(path.join(dir, e.name))) if (f.endsWith(CANVAS_SUFFIX)) add(posix(path.join(e.name, f)));
+  // breadth first: a root canvas wins over a deeper one with the same name
+  let level: string[] = [""];
+  for (let depth = 0; depth <= 3 && level.length; depth++) {
+    const next: string[] = [];
+    for (const rel of level) {
+      const entries = fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+      for (const e of entries) {
+        const child = rel ? posix(path.join(rel, e.name)) : e.name;
+        if (e.isFile() && e.name.endsWith(CANVAS_SUFFIX)) {
+          const name = canvasNameOf(e.name);
+          if (!seen.has(name)) {
+            seen.add(name);
+            files.push(child);
+          }
+        } else if (e.isDirectory() && e.name !== "node_modules" && !e.name.startsWith(".")) next.push(child);
+      }
+    }
+    level = next;
   }
-  return files.sort((a, b) => canvasNameOf(a).localeCompare(canvasNameOf(b)));
+  const folder = (f: string) => (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "");
+  return files.sort((a, b) => folder(a).localeCompare(folder(b)) || canvasNameOf(a).localeCompare(canvasNameOf(b)));
+}
+
+/** The folder of each canvas, relative to canvasDir ("" at the root): drives the Pages tree. */
+export function canvasFolders(config: TruecanvasConfig): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of canvasFiles(config)) {
+    const i = f.lastIndexOf("/");
+    out[canvasNameOf(f)] = i < 0 ? "" : f.slice(0, i);
+  }
+  return out;
 }
 
 export function canvasNameOf(file: string) {
@@ -285,4 +304,47 @@ ${lines.join("\n")}
 export function syncComponentRegistry(config: TruecanvasConfig, specs: { name: string; file: string; library?: string; defaultExport?: boolean }[]) {
   const file = path.join(routeDirOf(config), "components.tsx");
   return writeIfChanged(file, componentRegistry(config, specs));
+}
+
+export type CanvasGitState = "clean" | "modified" | "added" | "untracked" | "ignored";
+
+/**
+ * Git state of each canvas file, like an editor's file tree: ignored (personal iterations),
+ * untracked, added, modified, or clean. Empty when the project isn't a git repo.
+ */
+export function canvasGitStates(config: TruecanvasConfig): Record<string, CanvasGitState> {
+  const out: Record<string, CanvasGitState> = {};
+  const files = canvasFiles(config);
+  if (!files.length) return out;
+  let raw: string;
+  try {
+    raw = execFileSync("git", ["status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=all", "--", config.canvasDir], {
+      cwd: config.root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return out;
+  }
+  // paths come back relative to the repo root: compare from the canvasDir onwards
+  const states = new Map<string, CanvasGitState>();
+  const ignoredDirs: string[] = [];
+  const parts = raw.split("\0");
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i];
+    if (entry.length < 4) continue;
+    const xy = entry.slice(0, 2);
+    const file = entry.slice(3);
+    if (xy[0] === "R" || xy[0] === "C") i++; // the original path follows
+    const at = file.indexOf(`${config.canvasDir}/`);
+    const rel = at < 0 ? file : file.slice(at + config.canvasDir.length + 1);
+    const state: CanvasGitState = xy === "!!" ? "ignored" : xy === "??" ? "untracked" : xy.includes("A") ? "added" : "modified";
+    if (rel.endsWith("/") && (state === "ignored" || state === "untracked")) ignoredDirs.push(rel);
+    states.set(rel, state);
+  }
+  for (const f of files) {
+    const dir = ignoredDirs.find((d) => f.startsWith(d));
+    out[canvasNameOf(f)] = states.get(f) ?? (dir ? states.get(dir)! : "clean");
+  }
+  return out;
 }

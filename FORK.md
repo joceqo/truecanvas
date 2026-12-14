@@ -4,7 +4,7 @@ Truecanvas 0.7.2 with the patches used on the Tous Ambassadeurs app (Vite + Reac
 large dependency graph). Published as GitHub release tarballs (`0.7.2-tsa.N`), installed with:
 
 ```json
-"truecanvas": "https://github.com/joceqo/truecanvas/releases/download/v0.7.2-tsa.2/truecanvas-0.7.2-tsa.2.tgz"
+"truecanvas": "https://github.com/joceqo/truecanvas/releases/download/v0.7.2-tsa.3/truecanvas-0.7.2-tsa.3.tgz"
 ```
 
 ## What changes compared to 0.7.2
@@ -23,6 +23,20 @@ large dependency graph). Published as GitHub release tarballs (`0.7.2-tsa.N`), i
 - **One React Grab for the whole window** — the crosshair button / ⇧G drives react-grab in every frame
   (frames listen for `tc:grab`, reply `tc:grab:off`); the canvas switches to Interact while it is on.
   With `npm run dev:editor` (:4801) it also targets the editor's own UI, to point at Truecanvas code.
+- **Page tree** — canvases in sub-folders (3 levels) shown as folders, coloured by git state
+  (tracked, modified, untracked, ignored).
+- **Sections, as in Figma** — `<Section title frames={[…]} />` (also under an alias) draws a titled area
+  around frames. ⌥⌘G groups the selection; drag the title to move the section, double-click to rename;
+  sections nest their frames in the Layers panel (drag a frame row onto a section to move it there, it is
+  placed under the section's frames and what sat below moves down); dropping a frame inside another
+  section on the canvas joins it. Commands `create_section`, `update_section`, `delete_section`,
+  `set_frame_section` (also MCP tools); renaming a frame updates its section.
+- **Frame badges** — `<FrameBadge text color />` inside a frame shows a pill next to its name, on the canvas
+  and in the Layers panel (a dot when the label is narrow); remembered per canvas for frames not loaded yet.
+- **Collapse layers** — ⌥L or the button by the search field (twice: sections too); ⌥-click an arrow for a
+  whole branch; selecting a frame no longer expands it.
+- **Multi-frame drag** — dragging a selected frame moves the whole selection (one undo step, `move_frames`).
+- **Arrange** — ⇧T removes overlaps (or compacts), optional auto-arrange when a frame's height changes.
 
 ## Release
 

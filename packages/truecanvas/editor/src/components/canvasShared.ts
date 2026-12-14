@@ -13,7 +13,8 @@ export interface Override {
 
 export type Drag =
   | { kind: "pan"; startX: number; startY: number; camX: number; camY: number }
-  | { kind: "frame-move"; frame: CanvasFrame; startX: number; startY: number; moved: boolean }
+  /** `others` move along (the rest of the selection, or a section's frames when `section` is set) */
+  | { kind: "frame-move"; frame: CanvasFrame; others?: CanvasFrame[]; section?: number; startX: number; startY: number; moved: boolean }
   | { kind: "frame-resize"; frame: CanvasFrame; edge: "e" | "s" | "se" | "w"; startX: number; startY: number }
   | { kind: "draw"; startX: number; startY: number; x: number; y: number }
   | { kind: "marquee"; startX: number; startY: number; x: number; y: number; additive: boolean }

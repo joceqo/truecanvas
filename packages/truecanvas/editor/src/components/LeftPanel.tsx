@@ -7,10 +7,18 @@ import { BranchPill } from "./GitPanel";
 import { useStore, layerName, layerKey } from "../lib/store";
 import { acceptsChildren } from "../lib/actions";
 import { CanvasMenu } from "./CanvasMenu";
-import { type CanvasNode } from "../lib/api";
 import { layoutLabel } from "../lib/classes";
 import { Pages } from "./Pages";
 import { ComponentsList } from "./Assets";
+import { SquareDashed, Trash2, Focus } from "lucide-react";
+import { Menu } from "./Menu";
+import { type CanvasFrame, type CanvasNode, type CanvasSection } from "../lib/api";
+import { sectionOf } from "../lib/sections";
+import { deleteSection, moveToSection, renameSection, selectSection } from "./sectionActions";
+import { zoomToSelection } from "../lib/actions";
+import { ChevronsDownUp } from "lucide-react";
+import { collapseLayers, sectionKey, toggleBranch } from "../lib/layers";
+import { FrameBadgePill } from "./CanvasOverlay";
 
 export function LeftPanel() {
   const leftTab = useStore((s) => s.leftTab);
@@ -49,10 +57,121 @@ export function LeftPanel() {
   );
 }
 
+// ---------- Sections (workbench fork) ----------
+
+/** A section in the layers panel, like Figma: its frames nested under it. */
+function SectionRow({ index, section, frames }: { index: number; section: CanvasSection; frames: CanvasFrame[] }) {
+  const key = sectionKey(section.title);
+  const open = !useStore((s) => s.expanded.has(key)); // open by default: the set holds the closed ones
+  const selected = useStore((s) => frames.length > 0 && frames.every((f) => s.selection.includes(f.id)));
+  const hovered = useStore((s) => s.hoverSection === index);
+  const dropping = useStore((s) => s.sectionDrop === index);
+  const renaming = useStore((s) => s.renamingSection?.where === "layers" && s.renamingSection.index === index);
+  const matches = useContext(LayerMatches);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  if (matches && !frames.some((f) => matches.has(f.id))) return null;
+  const toggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (e.altKey) {
+      // ⌥-click: the section and everything in it
+      for (const f of frames) toggleBranch(f, !open);
+    }
+    const ex = new Set(useStore.getState().expanded);
+    if (ex.has(key)) ex.delete(key);
+    else ex.add(key);
+    useStore.setState({ expanded: ex });
+  };
+  const cls = ["layer", "section", selected ? "selected" : "", hovered ? "hovered" : "", dropping ? "drop-inside" : ""];
+  return (
+    <>
+      <div
+        role="treeitem"
+        aria-selected={selected}
+        aria-expanded={open}
+        className={cls.join(" ")}
+        style={{ paddingLeft: 6, ...(section.color ? { ["--section-color" as string]: section.color } : {}) }}
+        onClick={(e) => selectSection(index, { additive: e.shiftKey || e.metaKey })}
+        onDoubleClick={() => useStore.setState({ renamingSection: { index, where: "layers" } })}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          selectSection(index);
+          setMenu({ x: e.clientX, y: e.clientY });
+        }}
+        onPointerEnter={() => useStore.setState({ hoverSection: index })}
+        onPointerLeave={() => useStore.getState().hoverSection === index && useStore.setState({ hoverSection: null })}
+        onDragOver={(e) => {
+          if (!draggingFrames) return;
+          e.preventDefault();
+          if (!dropping) useStore.setState({ sectionDrop: index });
+        }}
+        onDrop={(e) => {
+          if (!draggingFrames) return;
+          e.preventDefault();
+          void dropFrames(index);
+        }}
+      >
+        <span aria-hidden className={`twisty${open ? " open" : ""}`} onClick={toggle}>
+          <ChevronRight size={12} />
+        </span>
+        <span className="icon">
+          <SquareDashed size={13} />
+        </span>
+        {renaming ? (
+          <input
+            className="layer-rename"
+            autoFocus
+            defaultValue={section.title}
+            onFocus={(e) => e.target.select()}
+            onClick={(e) => e.stopPropagation()}
+            onBlur={(e) => {
+              useStore.setState({ renamingSection: null });
+              void renameSection(index, e.target.value);
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              if (e.key === "Escape") useStore.setState({ renamingSection: null });
+            }}
+          />
+        ) : (
+          <>
+            <span className="name">{section.title}</span>
+            <span className="hint">{frames.length}</span>
+          </>
+        )}
+      </div>
+      {menu && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "Rename", icon: <Pencil size={14} />, onSelect: () => useStore.setState({ renamingSection: { index, where: "layers" } }) },
+            { label: "Zoom to section", icon: <Focus size={14} />, kbd: "⇧2", onSelect: () => (selectSection(index), zoomToSelection()) },
+            "sep",
+            { label: "Remove section (keep its frames)", icon: <Trash2 size={14} />, danger: true, onSelect: () => void deleteSection(index) },
+          ]}
+        />
+      )}
+      {open && frames.map((f) => <LayerRow key={f.id} node={f} depth={1} isFrame />)}
+    </>
+  );
+}
+
 // ---------- Layers ----------
 
 /** The layer being dragged in the tree (there is one tree, so module state is enough). */
 let draggingLayer: string | null = null;
+/** Frames dragged by their row, to move them between sections (workbench fork). */
+let draggingFrames: string[] | null = null;
+
+async function dropFrames(section: number | null) {
+  const frames = draggingFrames;
+  draggingFrames = null;
+  useStore.setState({ sectionDrop: null });
+  if (frames) await moveToSection(frames, section);
+}
 
 /** Search matches, computed once for the whole tree and shared by its rows. */
 const LayerMatches = createContext<Set<string> | null>(null);
@@ -85,10 +204,33 @@ function Layers() {
     <>
       <LayerSearch />
       <LayerMatches.Provider value={matches}>
-        <div className="scroll tree" role="tree" onDragEnd={() => useStore.setState({ layerDrop: null })}>
-          {doc.frames.map((f) => (
-            <LayerRow key={f.id} node={f} depth={0} isFrame />
+        <div
+          className="scroll tree"
+          role="tree"
+          onDragEnd={() => {
+            draggingFrames = null;
+            useStore.setState({ layerDrop: null, sectionDrop: null });
+          }}
+          onDragOver={(e) => {
+            // empty space below the rows: out of every section
+            if (!draggingFrames || e.target !== e.currentTarget) return;
+            e.preventDefault();
+            if (useStore.getState().sectionDrop !== -1) useStore.setState({ sectionDrop: -1 });
+          }}
+          onDrop={(e) => {
+            if (!draggingFrames || e.target !== e.currentTarget) return;
+            e.preventDefault();
+            void dropFrames(null);
+          }}
+        >
+          {(doc.sections ?? []).map((sec, i) => (
+            <SectionRow key={`${sec.title}-${i}`} index={i} section={sec} frames={doc.frames.filter((f) => sec.frames.includes(f.frameName))} />
           ))}
+          {doc.frames
+            .filter((f) => sectionOf(doc.sections, f.frameName) < 0)
+            .map((f) => (
+              <LayerRow key={f.id} node={f} depth={0} isFrame />
+            ))}
           {matches && matches.size === 0 && <div className="empty">No layers match “{query}”.</div>}
         </div>
       </LayerMatches.Provider>
@@ -120,6 +262,11 @@ function LayerSearch() {
           </button>
         )}
       </div>
+      <Tip label="Collapse layers (⌥L) — again to close the sections. ⌥-click an arrow for a whole branch.">
+        <button className="icon-btn sm" aria-label="Collapse layers" onClick={() => collapseLayers()}>
+          <ChevronsDownUp size={14} />
+        </button>
+      </Tip>
     </div>
   );
 }
@@ -127,6 +274,8 @@ function LayerSearch() {
 /** Text a layer can be found by: its name, custom name, text and string props. */
 function searchable(n: CanvasNode): string {
   const parts = [n.name, layerName(n), n.text ?? ""];
+  // a frame is also found by its <FrameBadge> (workbench fork): "E ·" lists the frames graded E
+  if ("frameName" in n) parts.push(useStore.getState().frameBadges[(n as CanvasFrame).frameName]?.text ?? "");
   for (const v of Object.values(n.props)) if (v.kind === "string") parts.push(v.value);
   return parts.join(" ").toLowerCase();
 }
@@ -135,6 +284,7 @@ function searchable(n: CanvasNode): string {
 function useLayerMatches(): Set<string> | null {
   const query = useStore((s) => s.layerQuery.trim().toLowerCase());
   const index = useStore((s) => s.index);
+  const badges = useStore((s) => s.frameBadges);
   return useMemo(() => {
     if (!query) return null;
     const show = new Set<string>();
@@ -149,7 +299,8 @@ function useLayerMatches(): Set<string> | null {
       show.add(e.frame.id);
     }
     return show;
-  }, [query, index]);
+    // badges: they arrive as frames load
+  }, [query, index, badges]);
 }
 
 const LayerRow = memo(function LayerRow({ node, depth, isFrame }: { node: CanvasNode; depth: number; isFrame?: boolean }) {
@@ -177,6 +328,7 @@ const LayerRow = memo(function LayerRow({ node, depth, isFrame }: { node: Canvas
 
   const toggle = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (e.altKey) return toggleBranch(node, !open);
     const ex = new Set(useStore.getState().expanded);
     if (ex.has(node.id)) ex.delete(node.id);
     else ex.add(node.id);
@@ -204,7 +356,8 @@ const LayerRow = memo(function LayerRow({ node, depth, isFrame }: { node: Canvas
     }
   };
   if (dropWhere) cls.push(`drop-${dropWhere}`);
-  const draggable = !isFrame && node.kind !== "text";
+  const draggable = node.kind !== "text";
+  const frameName = isFrame ? (node as CanvasFrame).frameName : null;
 
   return (
     <>
@@ -229,11 +382,27 @@ const LayerRow = memo(function LayerRow({ node, depth, isFrame }: { node: Canvas
         onPointerLeave={() => useStore.getState().hover === node.id && useStore.setState({ hover: null })}
         draggable={draggable}
         onDragStart={(e) => {
+          if (frameName) {
+            // a frame row: drop it on a section (or a frame of it) to move it there
+            const s = useStore.getState();
+            draggingFrames = s.selection.includes(node.id)
+              ? (s.doc?.frames ?? []).filter((f) => s.selection.includes(f.id)).map((f) => f.frameName)
+              : [frameName];
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", frameName);
+            return;
+          }
           draggingLayer = node.id;
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", node.id);
         }}
         onDragOver={(e) => {
+          if (draggingFrames && frameName) {
+            e.preventDefault();
+            const target = sectionOf(useStore.getState().doc?.sections, frameName);
+            if (useStore.getState().sectionDrop !== target) useStore.setState({ sectionDrop: target });
+            return;
+          }
           if (!draggingLayer || draggingLayer === node.id) return;
           e.preventDefault();
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -244,6 +413,11 @@ const LayerRow = memo(function LayerRow({ node, depth, isFrame }: { node: Canvas
         }}
         onDrop={(e) => {
           e.preventDefault();
+          if (draggingFrames && frameName) {
+            const target = sectionOf(useStore.getState().doc?.sections, frameName);
+            void dropFrames(target < 0 ? null : target);
+            return;
+          }
           void dropLayer();
         }}
       >
@@ -269,6 +443,7 @@ const LayerRow = memo(function LayerRow({ node, depth, isFrame }: { node: Canvas
           <>
             <span className="name">{layerName(node)}</span>
             {hint && <span className="hint">{hint}</span>}
+            {frameName && <FrameBadgePill frame={frameName} />}
           </>
         )}
         {flashing && <span className="flash-dot" title="Changed by an agent" />}

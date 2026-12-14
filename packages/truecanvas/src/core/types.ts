@@ -98,7 +98,17 @@ export interface CanvasDoc {
   prologueEnd: number;
   /** Top-level names declared in the canvas file itself. */
   declared: string[];
+  /** <Section>s of the canvas (workbench fork): titled areas around named frames. */
+  sections?: CanvasSection[];
   error?: string;
+}
+
+/** A titled area drawn behind a group of frames; its box follows the frames it names. */
+export interface CanvasSection {
+  title: string;
+  frames: string[];
+  /** CSS colour of the title and border (defaults to the editor's muted ink) */
+  color: string | null;
 }
 
 export interface PropSpec {

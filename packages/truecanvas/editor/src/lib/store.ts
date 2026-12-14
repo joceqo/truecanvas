@@ -4,6 +4,14 @@ import { api, type PageReview, type PullRequest, type CommentThread, type FrameC
 
 export type Tool = "select" | "frame" | "hand" | "interact" | "comment";
 export type ThemeMode = "system" | "light" | "dark";
+/** A page in the Pages panel (folder and git state: workbench fork). */
+export interface PageInfo {
+  name: string;
+  frames: number;
+  folder?: string;
+  git?: "clean" | "modified" | "added" | "untracked" | "ignored";
+}
+
 export interface Rect {
   x: number;
   y: number;
@@ -78,6 +86,8 @@ interface State {
   shotDialog: { frame: string } | null;
   /** where a layer dragged in the layers tree would land */
   layerDrop: { id: string; where: "before" | "after" | "inside" } | null;
+  /** section a dragged frame row would join (-1: out of every section) */
+  sectionDrop: number | null;
   mcpUrl: string;
   darkMode: DarkMode;
   canvases: string[];
@@ -93,10 +103,16 @@ interface State {
 
   selection: string[];
   hover: string | null;
+  /** section under the pointer, in the layers panel or on its title (workbench fork) */
+  hoverSection: number | null;
+  /** section whose title is being edited (canvas or layers panel) */
+  renamingSection: { index: number; where: "canvas" | "layers" } | null;
   /** Measured rects (frame-local) of nodes we care about: hovered, selected, flashing. */
   rects: Record<string, Rect | null>;
   frameHeights: Record<string, number>;
   frameErrors: Record<string, string | null>;
+  /** <FrameBadge> of each frame (workbench fork) */
+  frameBadges: Record<string, { text: string; color: string | null } | null>;
   frameReady: Record<string, boolean>;
   layoutTick: number;
   /** Where « Edit main component » came from, so the components page can offer a way back. */
@@ -111,6 +127,8 @@ interface State {
   playing: string | null;
   /** React Grab on in every frame (workbench fork) */
   grab: boolean;
+  /** bumps when auto-arrange is toggled (workbench fork) */
+  autoTidyRev?: number;
   /** frame shown alone, full screen (workbench fork) */
   fullscreen: string | null;
   deviceChrome: boolean;
@@ -125,7 +143,7 @@ interface State {
   sessions: Record<string, SessionState>;
   /** people in a live session's room (clients, other studio members), by id, with their cursor */
   roomPeople: Record<string, RoomPerson & { canvas: string; x: number | null; y: number | null }>;
-  pages: { name: string; frames: number }[];
+  pages: PageInfo[];
   /** layer keys (path + name) hidden / locked in the editor only */
   hidden: Set<string>;
   locked: Set<string>;
@@ -204,6 +222,7 @@ export const useStore = create<State & Actions>((set, get) => ({
   shareDialog: false,
   shotDialog: null,
   layerDrop: null,
+  sectionDrop: null,
   mcpUrl: "",
   darkMode: { strategy: "class", value: "dark" },
   canvases: [],
@@ -218,9 +237,12 @@ export const useStore = create<State & Actions>((set, get) => ({
   agents: [],
   selection: [],
   hover: null,
+  hoverSection: null,
+  renamingSection: null,
   rects: {},
   frameHeights: {},
   frameErrors: {},
+  frameBadges: {},
   frameReady: {},
   layoutTick: 0,
   returnTo: null,
@@ -298,7 +320,8 @@ export const useStore = create<State & Actions>((set, get) => ({
       for (const id of ids) {
         const entry = index.get(id);
         if (!entry) continue;
-        nextExpanded.add(entry.frame.id);
+        // as in Figma: open the ancestors of the selection, not the selected layer itself
+        if (entry.node.id !== entry.frame.id) nextExpanded.add(entry.frame.id);
         // expand ancestors
         let path = entry.node.path.slice(0, -1);
         while (path.length > 1) {

@@ -9,6 +9,9 @@ import { api } from "../lib/api";
 import { Menu, type MenuItem } from "./Menu";
 import { editComponent } from "../lib/elements";
 import { openComponentDialog } from "./ComponentDialog";
+import { SquareDashed, SquareX } from "lucide-react";
+import { groupInSection, moveToSection, selectedFrameNames } from "./sectionActions";
+import { sectionOf } from "../lib/sections";
 
 export function CanvasMenu({ x, y, onClose, extra = [] }: { x: number; y: number; onClose: () => void; extra?: (MenuItem | "sep")[] }) {
   const s = useStore.getState();
@@ -33,6 +36,7 @@ export function CanvasMenu({ x, y, onClose, extra = [] }: { x: number; y: number
       : []),
     ...(frame?.from && isFrame ? [{ label: `Apply to ${fileName(frame.from)}`, icon: <ArrowUpFromLine size={14} />, onSelect: () => void applyToPage(frame.id) }, "sep" as const] : []),
     { label: "Duplicate", icon: <CopyPlus size={14} />, kbd: kbd.dup, onSelect: duplicateSelection },
+    ...sectionItems(),
     ...(!isFrame ? [{ label: "Wrap in auto layout", icon: <LayoutList size={14} />, kbd: "⇧A", onSelect: wrapSelection }] : []),
     ...(single?.parent ? [{ label: "Select parent", icon: <CornerLeftUp size={14} />, kbd: "⇧Enter", onSelect: selectParent }] : []),
     "sep",
@@ -73,4 +77,17 @@ async function copyText(text: string, done: string) {
   } catch (e) {
     s.toast((e as Error).message);
   }
+}
+
+/** Section entries when frames are selected (workbench fork). */
+function sectionItems(): MenuItem[] {
+  const s = useStore.getState();
+  const isFrames = s.selection.length > 0 && s.selection.every((id) => s.index.get(id)?.frame.id === id);
+  if (!isFrames) return [];
+  const frames = selectedFrameNames();
+  const inOne = frames.some((f) => sectionOf(s.doc?.sections, f) >= 0);
+  return [
+    { label: "Group in section", icon: <SquareDashed size={14} />, kbd: `${kbd.mod}⌥G`, onSelect: () => void groupInSection() },
+    ...(inOne ? [{ label: "Remove from section", icon: <SquareX size={14} />, onSelect: () => void moveToSection(frames, null) }] : []),
+  ];
 }

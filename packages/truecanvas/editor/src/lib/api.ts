@@ -1,7 +1,7 @@
 import type { Shot } from "../../../src/core/shot-model";
 import type { CanvasDoc, ComponentSpec } from "../../../src/core/types";
 
-export type { CanvasDoc, CanvasNode, CanvasFrame, ComponentSpec, PropSpec, PropValue, Preset } from "../../../src/core/types";
+export type { CanvasDoc, CanvasNode, CanvasFrame, CanvasSection, ComponentSpec, PropSpec, PropValue, Preset } from "../../../src/core/types";
 export { DEVICES, findDevice, type Device } from "../../../src/core/devices";
 
 export type Literal = string | number | boolean | null | (string | number | boolean)[];
@@ -113,6 +113,11 @@ export type Command =
   | { op: "reorder"; canvas: string; id: string; delta: number }
   | { op: "wrap"; canvas: string; ids: string[]; className?: string }
   | { op: "create_frame"; canvas: string; name?: string; x?: number; y?: number; width?: number; height?: number | null; theme?: "light" | "dark" | null; device?: string | null; jsx?: string }
+  | { op: "move_frames"; canvas: string; moves: { frame: string; x: number; y: number }[] }
+  | { op: "create_section"; canvas: string; title: string; frames: string[]; color?: string | null }
+  | { op: "update_section"; canvas: string; section: number; title?: string; color?: string | null }
+  | { op: "delete_section"; canvas: string; section: number }
+  | { op: "set_frame_section"; canvas: string; frames: string[]; section: number | null; moves?: { frame: string; x: number; y: number }[] }
   | { op: "update_frame"; canvas: string; frame: string; name?: string; x?: number; y?: number; width?: number; height?: number | null; theme?: "light" | "dark" | null; device?: string | null }
   | { op: "add_background"; canvas: string; parent: string; component: string; preset?: string }
   | { op: "apply_preset"; canvas: string; id: string; preset: string }
@@ -207,7 +212,7 @@ export const api = {
   redo: (canvas: string) => call<{ doc: CanvasDoc; label: string }>("/api/redo", { canvas }),
   selection: (canvas: string | null, ids: string[]) => call("/api/selection", { canvas, ids }),
   createCanvas: (name: string) => call<{ canvases: string[] }>("/api/canvases", { name }),
-  pages: () => call<{ canvases: { name: string; frames: number }[] }>("/api/canvases"),
+  pages: () => call<{ canvases: import("./store").PageInfo[] }>("/api/canvases"),
   renameCanvas: (from: string, to: string) => call<{ name: string }>("/api/canvases/rename", { from, to }),
   duplicateCanvas: (name: string) => call<{ name: string }>("/api/canvases/duplicate", { name }),
   deleteCanvas: (name: string) => call<{ ok: true }>("/api/canvases/delete", { name }),

@@ -394,6 +394,26 @@ export function createMcpServer(ws: Workspace, shots: Screenshotter, session: ()
   );
 
   server.registerTool(
+    "create_section",
+    {
+      title: "Group frames in a section",
+      description: "Draws a titled section around frames (a <Section> from truecanvas, like a Figma section). A frame belongs to one section: it leaves its previous one.",
+      inputSchema: { ...canvasArg, title: z.string(), frames: z.array(z.string()).describe("Frame names or ids."), color: z.string().nullable().optional() },
+    },
+    ({ canvas, ...rest }) => edit(() => ({ op: "create_section", canvas: resolveCanvas(canvas), ...rest })),
+  );
+
+  server.registerTool(
+    "set_frame_section",
+    {
+      title: "Move frames to a section",
+      description: "Moves frames into the section at `section` (its index among the canvas's <Section>s, in file order), or out of every section with null.",
+      inputSchema: { ...canvasArg, frames: z.array(z.string()), section: z.number().int().nullable() },
+    },
+    ({ canvas, ...rest }) => edit(() => ({ op: "set_frame_section", canvas: resolveCanvas(canvas), ...rest })),
+  );
+
+  server.registerTool(
     "create_variants_frame",
     {
       title: "Variants frame",

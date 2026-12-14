@@ -1,4 +1,4 @@
-import { refitIfAuto, rememberHeights } from "./actions";
+import { refitIfAuto, rememberHeights, rememberBadges } from "./actions";
 import { useStore, type Rect } from "./store";
 import { inFrame, rawId } from "./scope";
 
@@ -164,6 +164,15 @@ export function installBridge() {
             void refreshRects(set);
             useStore.setState({ layoutTick: useStore.getState().layoutTick + 1 });
           });
+        }
+        break;
+      }
+      case "tc:badge": {
+        const badge = (msg.badge as { text: string; color: string | null } | null) ?? null;
+        const cur = store.frameBadges[name] ?? null;
+        if (JSON.stringify(cur) !== JSON.stringify(badge)) {
+          useStore.setState({ frameBadges: { ...store.frameBadges, [name]: badge } });
+          rememberBadges();
         }
         break;
       }

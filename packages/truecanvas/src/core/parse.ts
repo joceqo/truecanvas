@@ -1,5 +1,5 @@
 import { idOf, jsxName, parseModule, walk, isComponentName, type t } from "./ast.js";
-import type { AttrRange, CanvasDoc, CanvasFrame, CanvasNode, ImportInfo, PropValue } from "./types.js";
+import type { AttrRange, CanvasDoc, CanvasFrame, CanvasNode, CanvasSection, ImportInfo, PropValue } from "./types.js";
 
 export function parseCanvas(name: string, file: string, source: string): CanvasDoc {
   let ast: t.File;
@@ -49,7 +49,15 @@ export function parseCanvas(name: string, file: string, source: string): CanvasD
       link: null,
     });
   }
-  return { name, file, frames, imports, canvasNode, prologueEnd, declared };
+  const sections: CanvasSection[] = sectionNodes(imports, canvasNode).map((child) => {
+    const list = child.props.frames;
+    return {
+      title: str(child.props.title) ?? "Section",
+      frames: list?.kind === "array" ? list.value.filter((v): v is string => typeof v === "string") : [],
+      color: str(child.props.color) ?? null,
+    };
+  });
+  return { name, file, frames, imports, canvasNode, prologueEnd, declared, sections };
 }
 
 export function readImports(ast: t.File): ImportInfo[] {
@@ -262,6 +270,15 @@ export function* allNodes(doc: CanvasDoc): Generator<{ node: CanvasNode; parent:
       for (let i = item.node.children.length - 1; i >= 0; i--) stack.push({ node: item.node.children[i], parent: item.node });
     }
   }
+}
+
+/** The <Section> elements of a canvas, in file order: <Section> from "truecanvas", also under an alias
+ * (a design system often has its own Section). Their index is the section's address in commands. */
+export function sectionNodes(imports: ImportInfo[], canvasNode: CanvasNode | null): CanvasNode[] {
+  if (!canvasNode) return [];
+  const names = new Set(imports.filter((i) => i.source === "truecanvas").flatMap((i) => i.bindings.filter((b) => b.imported === "Section").map((b) => b.local)));
+  if (!names.size) names.add("Section");
+  return canvasNode.children.filter((c) => c.kind === "component" && names.has(c.name));
 }
 
 export function findNode(doc: CanvasDoc, id: string) {

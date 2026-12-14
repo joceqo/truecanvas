@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 
 /** Set by the render route: which frame this document is rendering. */
 export const HostContext = createContext<{ frame: string | null } | null>(null);
@@ -33,6 +33,39 @@ export interface FrameProps {
   /** Main component frame, "components/button.tsx#Button": its layers are that component's JSX. */
   component?: string;
   children?: ReactNode;
+}
+
+export interface SectionProps {
+  /** Title shown above the area on the canvas. */
+  title: string;
+  /** Names of the frames it groups: the area is drawn around them and follows them. */
+  frames: string[];
+  /** CSS colour of the title and border. */
+  color?: string;
+}
+
+/**
+ * A titled area around a group of frames, drawn by the editor behind them (workbench fork).
+ * It renders nothing in the frames themselves.
+ */
+/** A badge shown next to this frame's name in the editor, on the canvas and in the layers panel
+ * (workbench fork): a status computed by the frame itself, e.g. how much a component is used. */
+export function FrameBadge({ text, color }: { text: string; color?: string }) {
+  useEffect(() => {
+    const w = window as unknown as { __tcBadge?: unknown };
+    const badge = { text, color: color ?? null };
+    w.__tcBadge = badge;
+    window.dispatchEvent(new CustomEvent("tc-badge", { detail: badge }));
+    return () => {
+      w.__tcBadge = null;
+      window.dispatchEvent(new CustomEvent("tc-badge", { detail: null }));
+    };
+  }, [text, color]);
+  return null;
+}
+
+export function Section(_props: SectionProps) {
+  return null;
 }
 
 /**

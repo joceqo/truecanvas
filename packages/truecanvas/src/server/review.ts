@@ -111,14 +111,16 @@ export async function reviewAll(ws: Workspace): Promise<PageReview[]> {
   // deleted pages show up only in git status
   for (const f of status.files) {
     const m = new RegExp(`^${ws.config.canvasDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(.+)\\.canvas\\.tsx$`).exec(f.path);
-    if (m) names.add(m[1]);
+    // canvases can live in sub-folders (fork tsa): a page is named by its file name
+    if (m) names.add(m[1].split("/").pop()!);
   }
   const changed = new Set(status.files.map((f) => f.path));
   const linked = new Set(ws.linkedFiles());
   const out: PageReview[] = [];
   for (const canvas of names) {
     // cheap filter: skip pages none of whose files changed
-    const own = [ws.relFile(canvas), `${ws.config.canvasDir}/${canvas}.comments.json`];
+    const rel = ws.relFile(canvas);
+    const own = [rel, `${rel.slice(0, rel.lastIndexOf("/") + 1)}${canvas}.comments.json`];
     const touchesLinked = [...linked].some((f) => changed.has(f));
     if (!own.some((f) => changed.has(f)) && !touchesLinked) continue;
     const page = await reviewPage(ws, canvas, ref, since).catch(() => null);

@@ -78,6 +78,7 @@ export function Overlay({
             onPointerDown={(e) => onLabelDown(f, e)}
           >
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 24 }}>{f.frameName}</span>
+            <FrameBadgePill frame={f.frameName} compact={b.width < 90 + f.frameName.length * 7} />
             {f.theme && <span className="theme-tag">{f.theme === "dark" ? <Moon size={11} /> : <Sun size={11} />}</span>}
             {/* the device name only when the frame is wide enough for both: the frame's own name comes first */}
             {f.device && b.width >= 70 + f.frameName.length * 7 && <span className="theme-tag">{findDevice(f.device)?.name}</span>}
@@ -302,3 +303,16 @@ function LinkTag({ frame: f, compact }: { frame: CanvasFrame; compact: boolean }
 }
 
 /** The right-click menu for the selection: on the canvas and in the Layers panel (which adds `extra` on top). */
+
+/** The frame's <FrameBadge> (workbench fork). */
+export function FrameBadgePill({ frame, compact = false }: { frame: string; compact?: boolean }) {
+  const badge = useStore((s) => s.frameBadges[frame]);
+  if (!badge) return null;
+  // not enough room next to the name: a dot in the badge's colour (its text in the tooltip)
+  if (compact) return <span className="frame-badge-dot" style={{ background: badge.color ?? "var(--text-3)" }} title={badge.text} aria-label={badge.text} role="img" />;
+  return (
+    <span className="frame-badge" style={badge.color ? { color: badge.color, borderColor: badge.color } : undefined} title={badge.text}>
+      {badge.text}
+    </span>
+  );
+}

@@ -7,7 +7,7 @@ import { Catalog, importSpecifier } from "./catalog.js";
 import { ICON_LIBRARIES, iconLibrary, loadIcons, searchIcons } from "./icons.js";
 import { CanvasEditor, EditError, attrCode, componentNamesIn, frameCode, indentBlock, parseJsx, textCode, type Literal } from "./edit.js";
 import { parseModule } from "./ast.js";
-import { findFrame, findNode, parseCanvas } from "./parse.js";
+import { findFrame, findNode, parseCanvas, sectionNodes } from "./parse.js";
 import { applyPlan, dedent, explorationBody, linkedFrameBody, pruneImports, resolveLinks } from "./link.js";
 import { fileOfId, parseModuleDoc, parseSourceDoc, parseTargetDoc } from "./source.js";
 import { ensureMotionComponents, motionFiles, type MotionFiles } from "./motion.js";
@@ -17,7 +17,7 @@ import { listRoutes, routeFrame } from "./routes.js";
 import { Comments, type CommentAuthor } from "./comments.js";
 import { Shots } from "./shots.js";
 import { Git } from "./git.js";
-import { CANVAS_SUFFIX, STARTER_CANVAS, canvasFiles, canvasNameOf, canvasPath, syncRoute } from "./scaffold.js";
+import { CANVAS_SUFFIX, STARTER_CANVAS, canvasFiles, canvasFolders, canvasGitStates, canvasNameOf, canvasPath, syncRoute, type CanvasGitState } from "./scaffold.js";
 import type { CanvasDoc, CanvasNode, ComponentSpec } from "./types.js";
 
 const require = createRequire(import.meta.url);
@@ -41,6 +41,14 @@ export type Command =
   | { op: "wrap"; canvas: string; ids: string[]; className?: string }
   | { op: "create_frame"; canvas: string; name?: string; x?: number; y?: number; width?: number; height?: number | null; theme?: "light" | "dark" | null; device?: string | null; jsx?: string }
   | { op: "update_frame"; canvas: string; frame: string; name?: string; x?: number; y?: number; width?: number; height?: number | null; theme?: "light" | "dark" | null; device?: string | null }
+  /** several frames at once, one undo step (fork tsa: "Tidy up") */
+  | { op: "move_frames"; canvas: string; moves: { frame: string; x: number; y: number }[] }
+  /** <Section>s (fork tsa), addressed by their index in the file */
+  | { op: "create_section"; canvas: string; title: string; frames: string[]; color?: string | null }
+  | { op: "update_section"; canvas: string; section: number; title?: string; color?: string | null }
+  | { op: "delete_section"; canvas: string; section: number }
+  /** moves frames into a section (out of any other), or out of every section with `section: null` */
+  | { op: "set_frame_section"; canvas: string; frames: string[]; section: number | null; moves?: { frame: string; x: number; y: number }[] }
   | { op: "add_background"; canvas: string; parent: string; component: string; preset?: string }
   | { op: "apply_preset"; canvas: string; id: string; preset: string }
   | { op: "import_route"; canvas: string; route: string; name?: string; width?: number; x?: number; y?: number; copy?: boolean }
@@ -283,13 +291,16 @@ export class Workspace {
     this.emit({ type: "comments", canvas });
   }
 
-  /** Pages panel: each canvas with its frame count. */
-  canvasInfos(): { name: string; frames: number }[] {
+  /** Pages panel: each canvas with its frame count, its folder (Pages tree) and its git state. */
+  canvasInfos(): { name: string; frames: number; folder: string; git?: CanvasGitState }[] {
+    const folders = canvasFolders(this.config);
+    const git = canvasGitStates(this.config);
     return this.canvases().map((name) => {
+      const base = { name, folder: folders[name] ?? "", git: git[name] };
       try {
-        return { name, frames: this.doc(name).frames.length };
+        return { ...base, frames: this.doc(name).frames.length };
       } catch {
-        return { name, frames: 0 };
+        return { ...base, frames: 0 };
       }
     });
   }
@@ -650,6 +661,11 @@ export class Workspace {
         return this.applyLayerEdit(ed, cmd, rel, prepared);
       case "create_frame":
       case "update_frame":
+      case "move_frames":
+      case "create_section":
+      case "update_section":
+      case "delete_section":
+      case "set_frame_section":
       case "add_background":
       case "apply_preset":
       case "create_variants":
@@ -841,11 +857,30 @@ export class Workspace {
         );
         return `Created frame ${name}`;
       }
+      case "move_frames": {
+        for (const m of cmd.moves) {
+          const f = ed.frame(m.frame);
+          if (Math.round(m.x) !== f.x) ed.setProp(f, "x", Math.round(m.x));
+          if (Math.round(m.y) !== f.y) ed.setProp(f, "y", Math.round(m.y));
+        }
+        return `Arranged ${cmd.moves.length} frames`;
+      }
+      case "create_section":
+      case "update_section":
+      case "delete_section":
+      case "set_frame_section":
+        return applySectionEdit(ed, cmd);
       case "update_frame": {
         const f = ed.frame(cmd.frame);
         const changes: string[] = [];
         if (cmd.name !== undefined) {
-          ed.setProp(f, "name", uniqueFrameName(doc, cmd.name, f.frameName));
+          const renamed = uniqueFrameName(doc, cmd.name, f.frameName);
+          ed.setProp(f, "name", renamed);
+          // sections name their frames: follow the rename
+          const nodes = sectionNodes(doc.imports, doc.canvasNode);
+          (doc.sections ?? []).forEach((sec, i) => {
+            if (sec.frames.includes(f.frameName) && nodes[i]) ed.setProp(nodes[i], "frames", sec.frames.map((n) => (n === f.frameName ? renamed : n)));
+          });
           changes.push("name");
         }
         for (const k of ["x", "y", "width"] as const) {
@@ -1436,4 +1471,63 @@ export function componentJsx(spec: ComponentSpec, props: Record<string, Literal>
   const open = `<${spec.name}${attrs.length ? ` ${attrs.join(" ")}` : ""}`;
   const childText = text ?? (spec.acceptsChildren && spec.props.find((p) => p.name === "children" && !p.optional) ? spec.name : undefined);
   return childText !== undefined ? `${open}>${textCode(childText)}</${spec.name}>` : `${open} />`;
+}
+
+type SectionCommand = Extract<Command, { op: "create_section" | "update_section" | "delete_section" | "set_frame_section" }>;
+
+/** <Section> edits (workbench fork). A frame belongs to one section at most. */
+function applySectionEdit(ed: CanvasEditor, cmd: SectionCommand): string {
+  const doc = ed.doc;
+  const nodes = sectionNodes(doc.imports, doc.canvasNode);
+  const lists = (doc.sections ?? []).map((sec) => [...sec.frames]);
+  const at = (i: number) => {
+    if (!nodes[i]) throw new EditError(`Section ${i} not found: the canvas has ${nodes.length} section(s).`);
+    return nodes[i];
+  };
+  const names = (refs: string[]) => refs.map((r) => ed.frame(r).frameName);
+  /** writes the frames lists that changed, once per section */
+  const writeLists = (skip = -1) => {
+    lists.forEach((list, i) => {
+      if (i !== skip && list.join("\0") !== (doc.sections![i].frames ?? []).join("\0")) ed.setProp(nodes[i], "frames", list);
+    });
+  };
+  switch (cmd.op) {
+    case "create_section": {
+      const frames = names(cmd.frames);
+      for (const list of lists) for (const n of frames) if (list.includes(n)) list.splice(list.indexOf(n), 1);
+      writeLists();
+      const local = ed.importAs("Section", "truecanvas", "CanvasSection");
+      const props = [attrCode("title", cmd.title.trim() || "Section"), attrCode("frames", frames), ...(cmd.color ? [attrCode("color", cmd.color)] : [])];
+      ed.insertSection(`<${local} ${props.join(" ")} />`, nodes[nodes.length - 1] ?? null);
+      return `Grouped ${frames.length} frames in section ${cmd.title}`;
+    }
+    case "update_section": {
+      const node = at(cmd.section);
+      if (cmd.title !== undefined) ed.setProp(node, "title", cmd.title.trim() || "Section");
+      if (cmd.color !== undefined) ed.setProp(node, "color", cmd.color || null);
+      return `Updated section ${cmd.title ?? doc.sections![cmd.section].title}`;
+    }
+    case "delete_section": {
+      const node = at(cmd.section);
+      ed.remove(node);
+      return `Removed section ${doc.sections![cmd.section].title} (its frames stay)`;
+    }
+    case "set_frame_section": {
+      if (cmd.section !== null) at(cmd.section);
+      const frames = names(cmd.frames);
+      lists.forEach((list, i) => {
+        if (i === cmd.section) return;
+        for (const n of frames) if (list.includes(n)) list.splice(list.indexOf(n), 1);
+      });
+      if (cmd.section !== null) for (const n of frames) if (!lists[cmd.section].includes(n)) lists[cmd.section].push(n);
+      writeLists();
+      // placed inside the section's area in the same edit, so one undo puts everything back
+      for (const m of cmd.moves ?? []) {
+        const f = ed.frame(m.frame);
+        if (Math.round(m.x) !== f.x) ed.setProp(f, "x", Math.round(m.x));
+        if (Math.round(m.y) !== f.y) ed.setProp(f, "y", Math.round(m.y));
+      }
+      return cmd.section === null ? `Took ${frames.length} frame(s) out of their section` : `Moved ${frames.length} frame(s) to ${doc.sections![cmd.section].title}`;
+    }
+  }
 }

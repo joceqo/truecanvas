@@ -86,6 +86,23 @@ export function cachedHeights(canvas: string): Record<string, number> {
   }
 }
 
+/* <FrameBadge>s (workbench fork), kept per canvas: frames not loaded yet still show theirs */
+const badgesKey = (canvas: string) => `tc:badges:${canvas}`;
+export function cachedBadges(canvas: string): Record<string, { text: string; color: string | null } | null> {
+  try {
+    return JSON.parse(localStorage.getItem(badgesKey(canvas)) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+let badgesSave = 0;
+export function rememberBadges() {
+  const { canvas, frameBadges } = useStore.getState();
+  if (!canvas) return;
+  clearTimeout(badgesSave);
+  badgesSave = window.setTimeout(() => persist(badgesKey(canvas), frameBadges), 500);
+}
+
 let heightsSave = 0;
 export function rememberHeights() {
   const { canvas, frameHeights } = useStore.getState();

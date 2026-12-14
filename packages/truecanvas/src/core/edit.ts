@@ -384,6 +384,14 @@ export class CanvasEditor {
     this.s.appendLeft(0, `${line}\n`);
   }
 
+  /** A <Section> line: after the last section, else first in <Canvas> (workbench fork). */
+  insertSection(code: string, after: CanvasNode | null) {
+    const canvas = this.doc.canvasNode;
+    if (!canvas) throw new EditError("No <Canvas> element to add a section to.");
+    const i = after ? canvas.children.indexOf(after) + 1 : 0;
+    this.insertAt(canvas, canvas.children, i, code);
+  }
+
   insertFrame(code: string) {
     const canvas = this.doc.canvasNode;
     if (!canvas) throw new EditError("No <Canvas> element to add a frame to.");

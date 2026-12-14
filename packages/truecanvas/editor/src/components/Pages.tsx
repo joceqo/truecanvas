@@ -3,7 +3,7 @@ import { Dialog } from "./Dialog";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, CopyPlus, FileCode2, FlaskConical, Link2, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { Tip } from "./controls";
-import { useStore } from "../lib/store";
+import { useStore, type PageInfo } from "../lib/store";
 import { api } from "../lib/api";
 import { Menu } from "./Menu";
 
@@ -78,10 +78,8 @@ export function Pages() {
       </div>
       {!collapsed && (
         <>
-          <div className="pages-list scroll" style={height ? { height } : { maxHeight: 200, flex: "none" }}>
-            {pages.map((p) => (
-              <PageRow key={p.name} page={p} />
-            ))}
+          <div className="pages-list scroll" style={height ? { height } : { maxHeight: 360, flex: "none" }}>
+            <PageTree pages={pages} />
             {creating && (
               <InlineName
                 initial=""
@@ -162,7 +160,7 @@ function ImportRoute({ onClose }: { onClose: () => void }) {
   );
 }
 
-function PageRow({ page }: { page: { name: string; frames: number } }) {
+function PageRow({ page, depth = 0 }: { page: PageInfo; depth?: number }) {
   const current = useStore((s) => s.canvas === page.name);
   const agentHere = useStore((s) => Object.values(s.presence).some((p) => p.canvas === page.name && Date.now() - p.at < 12_000));
   const [renaming, setRenaming] = useState(false);
@@ -205,7 +203,9 @@ function PageRow({ page }: { page: { name: string; frames: number } }) {
   return (
     <>
       <div
-        className={`page-row${current ? " current" : ""}`}
+        className={`page-row${current ? " current" : ""}${page.git ? ` git-${page.git}` : ""}`}
+        style={depth ? { paddingLeft: 6 + depth * 14 } : undefined}
+        title={page.git ? GIT_LABEL[page.git] : undefined}
         onDoubleClick={() => setRenaming(true)}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -299,5 +299,94 @@ export function Confirm({ title, body, confirm, onConfirm, onCancel }: { title: 
           </button>
         </div>
     </Dialog>
+  );
+}
+
+/* ---- workbench fork: pages as a folder tree, coloured by git state ---- */
+
+const GIT_LABEL: Record<NonNullable<PageInfo["git"]>, string> = {
+  clean: "Shared: tracked by git",
+  modified: "Shared: modified, not committed",
+  added: "Shared: added, not committed yet",
+  untracked: "New: not in git yet",
+  ignored: "Personal: ignored by git",
+};
+
+interface Folder {
+  name: string;
+  path: string;
+  folders: Folder[];
+  pages: PageInfo[];
+}
+
+function buildTree(pages: PageInfo[]): Folder {
+  const root: Folder = { name: "", path: "", folders: [], pages: [] };
+  for (const page of pages) {
+    let node = root;
+    for (const part of (page.folder ?? "").split("/").filter(Boolean)) {
+      const path = node.path ? `${node.path}/${part}` : part;
+      let child = node.folders.find((f) => f.name === part);
+      if (!child) node.folders.push((child = { name: part, path, folders: [], pages: [] }));
+      node = child;
+    }
+    node.pages.push(page);
+  }
+  const sort = (f: Folder) => {
+    f.folders.sort((a, b) => a.name.localeCompare(b.name));
+    f.folders.forEach(sort);
+  };
+  sort(root);
+  return root;
+}
+
+/** All pages under a folder share one git state: show it on the folder too. */
+function folderGit(f: Folder): PageInfo["git"] | undefined {
+  const all = [...f.pages.map((p) => p.git), ...f.folders.map(folderGit)];
+  return all.length && all.every((g) => g === all[0]) ? all[0] : all.some((g) => g === "modified" || g === "added" || g === "untracked") ? "modified" : undefined;
+}
+
+function PageTree({ pages }: { pages: PageInfo[] }) {
+  const tree = buildTree(pages);
+  if (!tree.folders.length) return <>{tree.pages.map((p) => <PageRow key={p.name} page={p} />)}</>;
+  return <FolderBody folder={tree} depth={0} />;
+}
+
+function FolderBody({ folder, depth }: { folder: Folder; depth: number }) {
+  return (
+    <>
+      {folder.folders.map((f) => (
+        <FolderRow key={f.path} folder={f} depth={depth} />
+      ))}
+      {folder.pages.map((p) => (
+        <PageRow key={p.name} page={p} depth={depth} />
+      ))}
+    </>
+  );
+}
+
+function FolderRow({ folder, depth }: { folder: Folder; depth: number }) {
+  const key = `tc:pageFolder:${folder.path}`;
+  const current = useStore((s) => folder.pages.some((p) => p.name === s.canvas));
+  const [open, setOpen] = useState(() => localStorage.getItem(key) !== "0");
+  const toggle = () => {
+    setOpen(!open);
+    localStorage.setItem(key, open ? "0" : "1");
+  };
+  const git = folderGit(folder);
+  const count = (f: Folder): number => f.pages.length + f.folders.reduce((n, c) => n + count(c), 0);
+  return (
+    <>
+      <div className={`page-row page-folder${git ? ` git-${git}` : ""}`} style={depth ? { paddingLeft: 6 + depth * 14 } : undefined} title={git ? GIT_LABEL[git] : undefined}>
+        <button className="page-open" aria-expanded={open} onClick={toggle}>
+          <span className="check">
+            <ChevronRight size={12} className={open ? "open" : ""} />
+          </span>
+          <span className="name">{folder.name}</span>
+          {!open && current && <span className="flash-dot" title="The current page is in this folder" />}
+          <span className="count">{count(folder)}</span>
+        </button>
+      </div>
+      {open && <FolderBody folder={folder} depth={depth + 1} />}
+    </>
   );
 }

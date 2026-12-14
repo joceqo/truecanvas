@@ -12,6 +12,8 @@ import type { Drag, Override, Reorder } from "./canvasShared";
 import { Overlay, textTarget } from "./CanvasOverlay";
 import { CanvasMenu } from "./CanvasMenu";
 import { sendSessionCursor } from "./LiveSession";
+import { reparentTargets, sectionBox } from "../lib/sections";
+import { renameSection } from "./sectionActions";
 
 /** Frames loading at the same time; the others wait their turn (see the mount logic below). */
 const MAX_LOADING_FRAMES = 3;
@@ -157,6 +159,12 @@ export function CanvasView() {
     dragRef.current = d;
     setDrag(d);
   };
+  /** the other selected frames, which move along with `f` */
+  const selectedFramesBut = (f: CanvasFrame) => {
+    const s = useStore.getState();
+    if (!s.selection.includes(f.id)) return [];
+    return (s.doc?.frames ?? []).filter((o) => o.id !== f.id && s.selection.includes(o.id));
+  };
 
   const onPointerDown = async (e: React.PointerEvent) => {
     if (menu) return;
@@ -194,8 +202,9 @@ export function CanvasView() {
     const still = pressed.current;
     if (hit.id === f.id) {
       // empty frame area: select the frame and allow dragging it
-      if (!e.shiftKey) s.select([f.id]);
-      if (still) beginDrag({ kind: "frame-move", frame: f, startX: e.clientX, startY: e.clientY, moved: false });
+      // a frame already in the selection keeps it: the whole selection moves (as in Figma)
+      if (!e.shiftKey && !s.selection.includes(f.id)) s.select([f.id]);
+      if (still) beginDrag({ kind: "frame-move", frame: f, others: selectedFramesBut(f), startX: e.clientX, startY: e.clientY, moved: false });
       return;
     }
     if (still) beginDrag({ kind: "click", id: hit.id, startX: e.clientX, startY: e.clientY, additive: e.shiftKey });
@@ -235,7 +244,11 @@ export function CanvasView() {
         const dy = (e.clientY - d.startY) / cam.zoom;
         if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 3) break;
         d.moved = true;
-        setOverrides((o) => ({ ...o, [d.frame.frameName]: { x: Math.round(d.frame.x + dx), y: Math.round(d.frame.y + dy), width: d.frame.width, height: d.frame.height } }));
+        setOverrides((o) => {
+          const next = { ...o };
+          for (const f of [d.frame, ...(d.others ?? [])]) next[f.frameName] = { x: Math.round(f.x + dx), y: Math.round(f.y + dy), width: f.width, height: f.height };
+          return next;
+        });
         break;
       }
       case "frame-resize": {
@@ -327,9 +340,28 @@ export function CanvasView() {
     if (!d) return;
     const s = useStore.getState();
     if (d.kind === "frame-move" && d.moved) {
-      const o = overridesRef.current[d.frame.frameName];
-      if (o) await s.run({ op: "update_frame", canvas: s.canvas!, frame: d.frame.frameName, x: o.x, y: o.y });
-      clearOverride(d.frame.frameName);
+      const all = [d.frame, ...(d.others ?? [])];
+      const placed = overridesRef.current;
+      const moves = all.flatMap((f) => (placed[f.frameName] ? [{ frame: f.frameName, x: placed[f.frameName].x, y: placed[f.frameName].y }] : []));
+      // dropped inside another section: join it (a section dragged by its title keeps its frames)
+      const doc = s.doc;
+      const targets = d.section === undefined && doc?.sections?.length
+        ? reparentTargets(doc.sections, doc.frames, all, (f) => {
+            const p = placed[f.frameName] ?? f;
+            return { x: p.x, y: p.y, width: p.width, height: p.height ?? frameHeight(f) };
+          })
+        : new Map<number, string[]>();
+      if (moves.length === 1) await s.run({ op: "update_frame", canvas: s.canvas!, frame: moves[0].frame, x: moves[0].x, y: moves[0].y });
+      else if (moves.length) await s.run({ op: "move_frames", canvas: s.canvas!, moves }, { select: false });
+      for (const [section, frames] of targets) await s.run({ op: "set_frame_section", canvas: s.canvas!, frames, section }, { select: false });
+      setOverrides((o) => {
+        const next = { ...o };
+        for (const f of all) delete next[f.frameName];
+        return next;
+      });
+    } else if (d.kind === "frame-move" && !d.moved && d.others?.length && d.section === undefined && !e.shiftKey) {
+      // a click (no drag) on one frame of a multi-selection selects just that frame
+      s.select([d.frame.id]);
     } else if (d.kind === "frame-resize") {
       const o = overridesRef.current[d.frame.frameName];
       if (o) {
@@ -517,6 +549,19 @@ export function CanvasView() {
       onDrop={onDrop}
     >
       <div className={`world${moving ? " moving" : ""}`} style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}>
+        <SectionsLayer
+          framePos={framePos}
+          zoom={camera.zoom}
+          onTitleDown={(index, members, e) => {
+            // drag the title: the whole section moves; click: its frames get selected
+            e.stopPropagation();
+            if (e.button !== 0) return;
+            (e.target as HTMLElement).setPointerCapture(e.pointerId);
+            pressed.current = true;
+            useStore.getState().select(members.map((f) => f.id));
+            beginDrag({ kind: "frame-move", frame: members[0], others: members.slice(1), section: index, startX: e.clientX, startY: e.clientY, moved: false });
+          }}
+        />
         {frames.map((f) => (
           // primitives, not a fresh object: FrameView's memo holds while the camera moves
           <FrameView key={f.frameName} frame={f} {...framePos(f)} mounted={mounted.current.has(f.frameName)} interactive={tool === "interact"} />
@@ -529,8 +574,8 @@ export function CanvasView() {
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
         const s = useStore.getState();
         if (e.shiftKey) s.select(s.selection.includes(frame.id) ? s.selection.filter((i) => i !== frame.id) : [...s.selection, frame.id]);
-        else s.select([frame.id]);
-        beginDrag({ kind: "frame-move", frame, startX: e.clientX, startY: e.clientY, moved: false });
+        else if (!s.selection.includes(frame.id)) s.select([frame.id]);
+        beginDrag({ kind: "frame-move", frame, others: selectedFramesBut(frame), startX: e.clientX, startY: e.clientY, moved: false });
       }} />
       {doc && !doc.error && doc.frames.length === 0 && (
         <div className="empty-canvas">
@@ -551,4 +596,77 @@ type Box = { x: number; y: number; width: number; height: number } | null | unde
 function sameRect(a: Box, b: Box) {
   if (!a || !b) return a === b;
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+/* workbench fork: <Section title frames={[…]}> drawn behind its frames, following them.
+ * Drag the title to move the section, double-click it to rename. */
+function SectionsLayer({ framePos, zoom, onTitleDown }: {
+  framePos: (f: CanvasFrame) => { x: number; y: number; width: number; height: number | null };
+  zoom: number;
+  onTitleDown: (index: number, members: CanvasFrame[], e: React.PointerEvent) => void;
+}) {
+  const sections = useStore((s) => s.doc?.sections);
+  const frames = useStore((s) => s.doc?.frames);
+  const hovered = useStore((s) => s.hoverSection);
+  const renaming = useStore((s) => (s.renamingSection?.where === "canvas" ? s.renamingSection.index : null));
+  const setRenaming = (i: number | null) => useStore.setState({ renamingSection: i === null ? null : { index: i, where: "canvas" } });
+  useStore((s) => s.frameHeights); // re-measure when hugging frames grow
+  if (!sections?.length || !frames) return null;
+  // titles keep their size on screen, as in Figma (clipped to the section's width)
+  const k = 1 / zoom;
+  return (
+    <>
+      {sections.map((sec, i) => {
+        const members = frames.filter((f) => sec.frames.includes(f.frameName));
+        const b = sectionBox(sec, frames, (f) => {
+          const p = framePos(f);
+          return { ...p, height: p.height ?? frameHeight(f) };
+        });
+        if (!b || !members.length) return null;
+        const color = sec.color ?? "var(--text-3)";
+        return (
+          <div
+            key={`${sec.title}-${i}`}
+            className={`tc-section${hovered === i ? " hovered" : ""}`}
+            style={{ left: b.x0, top: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0, borderColor: color, borderWidth: (hovered === i ? 2 : 1) / zoom, borderRadius: 16 / zoom }}
+          >
+            {renaming === i ? (
+              <input
+                className="tc-section-title"
+                autoFocus
+                defaultValue={sec.title}
+                style={{ color, fontSize: 13 * k, padding: `${4 * k}px ${10 * k}px`, borderRadius: 6 * k, top: -26 * k, width: Math.max(160, sec.title.length * 9) * k }}
+                onFocus={(e) => e.target.select()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onBlur={(e) => {
+                  setRenaming(null);
+                  void renameSection(i, e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  if (e.key === "Escape") setRenaming(null);
+                }}
+              />
+            ) : (
+              <button
+                className="tc-section-title"
+                style={{ color, fontSize: 13 * k, padding: `${4 * k}px ${10 * k}px`, borderRadius: 6 * k, top: -26 * k, maxWidth: b.x1 - b.x0, overflow: "hidden", textOverflow: "ellipsis" }}
+                title={`${sec.title}: drag to move its ${members.length} frames, double-click to rename`}
+                onPointerDown={(e) => onTitleDown(i, members, e)}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  setRenaming(i);
+                }}
+                onPointerEnter={() => useStore.setState({ hoverSection: i })}
+                onPointerLeave={() => useStore.getState().hoverSection === i && useStore.setState({ hoverSection: null })}
+              >
+                {sec.title}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
 }

@@ -1041,10 +1041,106 @@ test("canvases one folder down (fork tsa): listed by file name, routed, found ag
   fs.writeFileSync(path.join(proj, "src/canvas/essai.canvas.tsx"), CANVAS);
   const config = loadConfig(proj);
   const ws = new Workspace(config);
-  assert.deepEqual(ws.canvases(), ["design-system", "essai"], "names stay plain file names");
+  assert.deepEqual([...ws.canvases()].sort(), ["design-system", "essai"], "names stay plain file names");
   assert.equal(ws.file("design-system"), path.join(proj, "src/canvas/shared/design-system.canvas.tsx"));
   assert.equal(ws.file("nouvelle"), path.join(proj, "src/canvas/nouvelle.canvas.tsx"), "a new canvas goes to the root");
   syncRoute(config);
   const registry = fs.readFileSync(path.join(proj, ".truecanvas/canvases.tsx"), "utf8");
   assert.match(registry, /"design-system": lazy\(\(\) => import\("[^"]*\/shared\/design-system\.canvas"\)\)/);
+});
+
+test("sections (fork tsa): parsed from <Section title frames={[…]}>, frames unchanged", () => {
+  const src = `"use client";
+import { Canvas, Frame, Section } from "truecanvas";
+export default function S() {
+  return (
+    <Canvas>
+      <Section title="Actions" frames={["A", "B"]} color="#0d99ff" />
+      <Frame name="A" x={0} y={0} width={200}><p>a</p></Frame>
+      <Frame name="B" x={300} y={0} width={200}><p>b</p></Frame>
+    </Canvas>
+  );
+}
+`;
+  const doc = parseCanvas("s", "s.canvas.tsx", src);
+  assert.deepEqual(doc.frames.map((f) => f.frameName), ["A", "B"]);
+  assert.deepEqual(doc.sections, [{ title: "Actions", frames: ["A", "B"], color: "#0d99ff" }]);
+});
+
+test("pages (fork tsa): folder and git state of each canvas", () => {
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), "truecanvas-gitstate-"));
+  fs.writeFileSync(path.join(proj, "package.json"), JSON.stringify({ dependencies: { react: "19.0.0" }, devDependencies: { vite: "8.0.0" } }));
+  fs.mkdirSync(path.join(proj, "src/canvas/shared/ds"), { recursive: true });
+  fs.writeFileSync(path.join(proj, ".gitignore"), "/src/canvas/*\n!/src/canvas/shared/\n");
+  fs.writeFileSync(path.join(proj, "src/canvas/shared/ds/clean.canvas.tsx"), CANVAS);
+  fs.writeFileSync(path.join(proj, "src/canvas/shared/ds/changed.canvas.tsx"), CANVAS);
+  const run = (...a) => execFileSync("git", a, { cwd: proj, stdio: "ignore" });
+  run("init", "-q");
+  run("add", "-A");
+  run("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+  fs.appendFileSync(path.join(proj, "src/canvas/shared/ds/changed.canvas.tsx"), "\n// edit\n");
+  fs.writeFileSync(path.join(proj, "src/canvas/shared/ds/fresh.canvas.tsx"), CANVAS);
+  fs.writeFileSync(path.join(proj, "src/canvas/perso.canvas.tsx"), CANVAS);
+  const infos = Object.fromEntries(new Workspace(loadConfig(proj)).canvasInfos().map((p) => [p.name, [p.folder, p.git]]));
+  assert.deepEqual(infos, {
+    clean: ["shared/ds", "clean"],
+    changed: ["shared/ds", "modified"],
+    fresh: ["shared/ds", "untracked"],
+    perso: ["", "ignored"],
+  });
+});
+
+test("sections (fork tsa): an aliased Section is recognised, the design system's own is not", () => {
+  const src = `"use client";
+import { Canvas, Frame, Section as CanvasSection } from "truecanvas";
+import { Section } from "@acme/ui";
+export default function S() {
+  return (
+    <Canvas>
+      <CanvasSection title="Layout" frames={["A"]} />
+      <Frame name="A" x={0} y={0} width={200}><Section>a</Section></Frame>
+    </Canvas>
+  );
+}
+`;
+  const doc = parseCanvas("s", "s.canvas.tsx", src);
+  assert.deepEqual(doc.sections, [{ title: "Layout", frames: ["A"], color: null }]);
+});
+
+test("move_frames (fork tsa): several frames move in one edit, one undo", async () => {
+  reset();
+  await ws.run({ op: "move_frames", canvas: "demo", moves: [{ frame: "Main", x: 0, y: 500 }, { frame: "Side", x: 900, y: 1200 }] }, user);
+  let doc = ws.doc("demo");
+  assert.deepEqual(doc.frames.map((f) => [f.frameName, f.x, f.y]), [["Main", 0, 500], ["Side", 900, 1200]]);
+  await ws.undo("demo", user);
+  doc = ws.doc("demo");
+  assert.deepEqual(doc.frames.map((f) => [f.frameName, f.y]), [["Main", 0], ["Side", 0]], "one undo puts both back");
+});
+
+test("sections (fork tsa): create, move a frame between sections, rename, follow a frame rename, delete", async () => {
+  reset();
+  await ws.run({ op: "create_section", canvas: "demo", title: "Pages", frames: ["Main", "Side"] }, user);
+  let doc = ws.doc("demo");
+  assert.deepEqual(doc.sections, [{ title: "Pages", frames: ["Main", "Side"], color: null }]);
+  assert.deepEqual(doc.frames.map((f) => f.frameName), ["Main", "Side"], "frames are untouched");
+  assert.match(read(), /import \{[^}]*Section[^}]*\} from "truecanvas"/, "Section is imported");
+
+  await ws.run({ op: "create_section", canvas: "demo", title: "Aside", frames: ["Side"] }, user);
+  doc = ws.doc("demo");
+  assert.deepEqual(doc.sections.map((s) => [s.title, s.frames]), [["Pages", ["Main"]], ["Aside", ["Side"]]], "a frame belongs to one section");
+
+  await ws.run({ op: "set_frame_section", canvas: "demo", frames: ["Main"], section: 1 }, user);
+  doc = ws.doc("demo");
+  assert.deepEqual(doc.sections.map((s) => s.frames), [[], ["Side", "Main"]]);
+
+  await ws.run({ op: "update_frame", canvas: "demo", frame: "Main", name: "Home" }, user);
+  await ws.run({ op: "update_section", canvas: "demo", section: 1, title: "Everything" }, user);
+  doc = ws.doc("demo");
+  assert.deepEqual(doc.sections[1], { title: "Everything", frames: ["Side", "Home"], color: null }, "renaming a frame updates its section");
+
+  await ws.run({ op: "set_frame_section", canvas: "demo", frames: ["Side"], section: null }, user);
+  await ws.run({ op: "delete_section", canvas: "demo", section: 0 }, user);
+  doc = ws.doc("demo");
+  assert.deepEqual(doc.sections, [{ title: "Everything", frames: ["Home"], color: null }]);
+  assert.equal(doc.frames.length, 2);
 });

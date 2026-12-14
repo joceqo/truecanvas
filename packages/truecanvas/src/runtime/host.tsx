@@ -25,6 +25,8 @@ const HIDE_CHROME = `
 html, body { margin: 0 !important; }
 html:not([data-tc-play]), html:not([data-tc-play]) body { overflow: hidden !important; }
 html[data-tc-play] { overflow-y: auto !important; overflow-x: hidden !important; }
+/* workbench fork: a frame opened on its own (not in the editor) scrolls like a normal page */
+html[data-tc-standalone], html[data-tc-standalone] body { overflow: auto !important; }
 [data-tc-hidden] { display: none !important; }
 nextjs-portal, [data-nextjs-toast], #__next-build-watcher { display: none !important; }
 `;
@@ -37,6 +39,9 @@ export function TruecanvasHost({ canvas, frame, theme: initialTheme, darkMode, c
   useEffect(() => applyTheme(theme, darkMode), [theme, darkMode]);
   useEffect(() => startBridge({ frame, setTheme, replay: () => setReplay((n) => n + 1) }), [frame]);
   useEffect(() => stillForScreenshots(), []);
+  useEffect(() => {
+    if (window.parent === window) document.documentElement.setAttribute("data-tc-standalone", "");
+  }, []);
 
   if (canvas === "__preview") return <Preview components={components ?? {}} />;
 
@@ -561,8 +566,14 @@ function startBridge({ frame, setTheme, replay }: { frame: string | null; setThe
   window.addEventListener("keydown", onKey);
   window.addEventListener("error", onError);
   post({ type: "tc:ready", frame });
+  // <FrameBadge> (workbench fork): relayed to the editor, including one set before the bridge started
+  const onBadge = (e: Event) => post({ type: "tc:badge", badge: (e as CustomEvent).detail ?? null });
+  window.addEventListener("tc-badge", onBadge);
+  const early = (window as unknown as { __tcBadge?: unknown }).__tcBadge;
+  if (early) post({ type: "tc:badge", badge: early });
 
   return () => {
+    window.removeEventListener("tc-badge", onBadge);
     window.removeEventListener("message", onMessage);
     window.removeEventListener("wheel", onWheel);
     window.removeEventListener("keydown", onKey);

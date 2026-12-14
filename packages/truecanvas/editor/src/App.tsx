@@ -3,7 +3,7 @@ import { AlertCircle, LoaderCircle, RefreshCw } from "lucide-react";
 import { api, subscribe, type RoomEvent, type ServerEvent } from "./lib/api";
 import { useStore, agentLabel, type Camera } from "./lib/store";
 import { refreshRects } from "./lib/bridge";
-import { applyUiTheme, cachedHeights, cameraShowsFrames, returnFromComponents, revealOnCanvas, setCamera, startAutoFit } from "./lib/actions";
+import { applyUiTheme, cachedHeights, cachedBadges, cameraShowsFrames, returnFromComponents, revealOnCanvas, setCamera, startAutoFit } from "./lib/actions";
 import { CanvasView } from "./components/Canvas";
 import { LeftPanel } from "./components/LeftPanel";
 import { ArrowLeft, PanelLeftOpen, PanelRightOpen } from "lucide-react";
@@ -91,7 +91,7 @@ export function App() {
     history.replaceState(null, "", url);
     const prevCompare = useStore.getState().compare;
     if (prevCompare) void api.clearCompare().catch(() => {});
-    useStore.setState({ selection: [], hover: null, rects: {}, frameReady: {}, frameErrors: {}, frameHeights: cachedHeights(canvas), layerQuery: "", compare: null, threads: [], openThread: null, draftComment: null });
+    useStore.setState({ selection: [], hover: null, rects: {}, frameReady: {}, frameErrors: {}, frameHeights: cachedHeights(canvas), frameBadges: cachedBadges(canvas), layerQuery: "", compare: null, threads: [], openThread: null, draftComment: null });
     loadLayerFlags(canvas);
     loadComments();
     // switching again before this answers: the old canvas must not land on the new one
@@ -244,6 +244,13 @@ export function App() {
   );
 }
 
+// a saved canvas changes its git state (modified…): refresh the Pages panel, at most once a second
+let pagesTimer: ReturnType<typeof setTimeout> | undefined;
+function schedulePagesRefresh() {
+  clearTimeout(pagesTimer);
+  pagesTimer = setTimeout(loadPages, 1000);
+}
+
 function loadPages() {
   api
     .pages()
@@ -346,6 +353,7 @@ function onEvent(e: ServerEvent) {
       markDesignChanged();
       loadGit(1500);
       if (e.canvas === s.canvas) s.setDoc(e.doc);
+      schedulePagesRefresh();
       if (s.pages.some((p) => p.name === e.canvas && p.frames !== e.doc.frames.length)) {
         useStore.setState({ pages: s.pages.map((p) => (p.name === e.canvas ? { ...p, frames: e.doc.frames.length } : p)) });
       }
