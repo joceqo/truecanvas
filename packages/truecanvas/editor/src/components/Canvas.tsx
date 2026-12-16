@@ -13,7 +13,10 @@ import { Overlay, textTarget } from "./CanvasOverlay";
 import { CanvasMenu } from "./CanvasMenu";
 import { sendSessionCursor } from "./LiveSession";
 import { reparentTargets, sectionBox } from "../lib/sections";
-import { renameSection } from "./sectionActions";
+import { copySectionLink, copySectionTitle, deleteSection, renameSection, selectSection } from "./sectionActions";
+import { Menu } from "./Menu";
+import { Focus, Hash, Link2, Pencil, Trash2 } from "lucide-react";
+import { zoomToSelection } from "../lib/actions";
 
 /** Frames loading at the same time; the others wait their turn (see the mount logic below). */
 const MAX_LOADING_FRAMES = 3;
@@ -610,6 +613,8 @@ function SectionsLayer({ framePos, zoom, onTitleDown }: {
   const hovered = useStore((s) => s.hoverSection);
   const renaming = useStore((s) => (s.renamingSection?.where === "canvas" ? s.renamingSection.index : null));
   const setRenaming = (i: number | null) => useStore.setState({ renamingSection: i === null ? null : { index: i, where: "canvas" } });
+  // right-click on a title: the section's menu, as in the Layers panel
+  const [menu, setMenu] = useState<{ index: number; x: number; y: number } | null>(null);
   useStore((s) => s.frameHeights); // re-measure when hugging frames grow
   if (!sections?.length || !frames) return null;
   // titles keep their size on screen, as in Figma (clipped to the section's width)
@@ -658,6 +663,11 @@ function SectionsLayer({ framePos, zoom, onTitleDown }: {
                   e.stopPropagation();
                   setRenaming(i);
                 }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMenu({ index: i, x: e.clientX, y: e.clientY });
+                }}
                 onPointerEnter={() => useStore.setState({ hoverSection: i })}
                 onPointerLeave={() => useStore.getState().hoverSection === i && useStore.setState({ hoverSection: null })}
               >
@@ -667,6 +677,22 @@ function SectionsLayer({ framePos, zoom, onTitleDown }: {
           </div>
         );
       })}
+      {menu && (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "Rename", icon: <Pencil size={14} />, onSelect: () => setRenaming(menu.index) },
+            { label: "Zoom to section", icon: <Focus size={14} />, kbd: "⇧2", onSelect: () => (selectSection(menu.index), zoomToSelection()) },
+            "sep",
+            { label: "Copy link", icon: <Link2 size={14} />, onSelect: () => copySectionLink(menu.index) },
+            { label: "Copy name", icon: <Hash size={14} />, onSelect: () => copySectionTitle(menu.index) },
+            "sep",
+            { label: "Remove section (keep its frames)", icon: <Trash2 size={14} />, danger: true, onSelect: () => void deleteSection(menu.index) },
+          ]}
+        />
+      )}
     </>
   );
 }

@@ -10,11 +10,11 @@ import { CanvasMenu } from "./CanvasMenu";
 import { layoutLabel } from "../lib/classes";
 import { Pages } from "./Pages";
 import { ComponentsList } from "./Assets";
-import { SquareDashed, Trash2, Focus } from "lucide-react";
+import { SquareDashed, Trash2, Focus, Hash, Link2 } from "lucide-react";
 import { Menu } from "./Menu";
 import { type CanvasFrame, type CanvasNode, type CanvasSection } from "../lib/api";
 import { sectionOf } from "../lib/sections";
-import { deleteSection, moveToSection, renameSection, selectSection } from "./sectionActions";
+import { copySectionLink, copySectionTitle, deleteSection, moveToSection, renameSection, selectSection } from "./sectionActions";
 import { zoomToSelection } from "../lib/actions";
 import { ChevronsDownUp } from "lucide-react";
 import { collapseLayers, sectionKey, toggleBranch } from "../lib/layers";
@@ -149,6 +149,9 @@ function SectionRow({ index, section, frames }: { index: number; section: Canvas
           items={[
             { label: "Rename", icon: <Pencil size={14} />, onSelect: () => useStore.setState({ renamingSection: { index, where: "layers" } }) },
             { label: "Zoom to section", icon: <Focus size={14} />, kbd: "⇧2", onSelect: () => (selectSection(index), zoomToSelection()) },
+            "sep",
+            { label: "Copy link", icon: <Link2 size={14} />, onSelect: () => copySectionLink(index) },
+            { label: "Copy name", icon: <Hash size={14} />, onSelect: () => copySectionTitle(index) },
             "sep",
             { label: "Remove section (keep its frames)", icon: <Trash2 size={14} />, danger: true, onSelect: () => void deleteSection(index) },
           ]}

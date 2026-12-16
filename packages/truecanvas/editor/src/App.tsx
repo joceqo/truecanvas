@@ -3,7 +3,8 @@ import { AlertCircle, LoaderCircle, RefreshCw } from "lucide-react";
 import { api, subscribe, type RoomEvent, type ServerEvent } from "./lib/api";
 import { useStore, agentLabel, type Camera } from "./lib/store";
 import { refreshRects } from "./lib/bridge";
-import { applyUiTheme, cachedHeights, cachedBadges, cameraShowsFrames, returnFromComponents, revealOnCanvas, setCamera, startAutoFit } from "./lib/actions";
+import { applyUiTheme, cachedHeights, cachedBadges, cameraShowsFrames, returnFromComponents, revealOnCanvas, setCamera, startAutoFit, zoomToSelection } from "./lib/actions";
+import { findSection, selectSection } from "./components/sectionActions";
 import { CanvasView } from "./components/Canvas";
 import { LeftPanel } from "./components/LeftPanel";
 import { ArrowLeft, PanelLeftOpen, PanelRightOpen } from "lucide-react";
@@ -109,8 +110,20 @@ export function App() {
         } catch {
           cam = null;
         }
-        if (cam && cameraShowsFrames(cam, doc.frames)) setCamera(cam);
+        // a section link (`&section=…`, "Copy link"): open on that section, once
+        const wanted = new URL(location.href).searchParams.get("section");
+        const sectionIndex = wanted ? findSection(wanted) : -1;
+        if (wanted) {
+          const url = new URL(location.href);
+          url.searchParams.delete("section");
+          window.history.replaceState(null, "", url);
+        }
+        if (sectionIndex >= 0) {
+          selectSection(sectionIndex);
+          requestAnimationFrame(() => zoomToSelection());
+        } else if (cam && cameraShowsFrames(cam, doc.frames)) setCamera(cam);
         else requestAnimationFrame(startAutoFit);
+        if (wanted && sectionIndex < 0) useStore.getState().toast(`No section "${wanted}" on this canvas`);
       })
       .catch((err) => !stale && useStore.getState().toast((err as Error).message));
     return () => {

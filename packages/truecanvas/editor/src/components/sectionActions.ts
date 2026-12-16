@@ -87,3 +87,39 @@ export function selectSection(index: number, opts: { reveal?: boolean; additive?
   const ids = s.doc.frames.filter((f) => sec.frames.includes(f.frameName)).map((f) => f.id);
   s.select(opts.additive ? [...new Set([...s.selection, ...ids])] : ids, { reveal: opts.reveal ?? false });
 }
+
+/** The editor URL that opens this canvas zoomed on a section (`?canvas=…&section=…`). */
+export function sectionLink(title: string): string {
+  const s = useStore.getState();
+  const url = new URL(location.origin + location.pathname);
+  if (s.canvas) url.searchParams.set("canvas", s.canvas);
+  url.searchParams.set("section", title);
+  return url.toString();
+}
+
+async function copyToClipboard(text: string, done: string) {
+  const s = useStore.getState();
+  try {
+    await navigator.clipboard.writeText(text);
+    s.toast(`${done}: ${text}`);
+  } catch (e) {
+    s.toast((e as Error).message);
+  }
+}
+
+/** Copies the link that reopens this canvas on the section. */
+export function copySectionLink(index: number) {
+  const sec = useStore.getState().doc?.sections?.[index];
+  if (sec) void copyToClipboard(sectionLink(sec.title), "Link copied");
+}
+
+/** Copies the section's title, its identifier in `<Section title>` and in links. */
+export function copySectionTitle(index: number) {
+  const sec = useStore.getState().doc?.sections?.[index];
+  if (sec) void copyToClipboard(sec.title, "Name copied");
+}
+
+/** Index of the section with this title on the current canvas, or -1. */
+export function findSection(title: string): number {
+  return (useStore.getState().doc?.sections ?? []).findIndex((sec) => sec.title === title);
+}

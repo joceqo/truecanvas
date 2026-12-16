@@ -4,7 +4,7 @@ Truecanvas 0.7.2 with the patches used on the Tous Ambassadeurs app (Vite + Reac
 large dependency graph). Published as GitHub release tarballs (`0.7.2-tsa.N`), installed with:
 
 ```json
-"truecanvas": "https://github.com/joceqo/truecanvas/releases/download/v0.7.2-tsa.3/truecanvas-0.7.2-tsa.3.tgz"
+"truecanvas": "https://github.com/joceqo/truecanvas/releases/download/v0.7.2-tsa.4/truecanvas-0.7.2-tsa.4.tgz"
 ```
 
 ## What changes compared to 0.7.2
@@ -31,6 +31,9 @@ large dependency graph). Published as GitHub release tarballs (`0.7.2-tsa.N`), i
   placed under the section's frames and what sat below moves down); dropping a frame inside another
   section on the canvas joins it. Commands `create_section`, `update_section`, `delete_section`,
   `set_frame_section` (also MCP tools); renaming a frame updates its section.
+- **Section links** — right-click a section (its title on the canvas, or its row in Layers) → *Copy link*
+  copies `?canvas=…&section=<title>`, which reopens the canvas zoomed on that section (the parameter is
+  then dropped from the address); *Copy name* copies the title, the section's identifier.
 - **Frame badges** — `<FrameBadge text color />` inside a frame shows a pill next to its name, on the canvas
   and in the Layers panel (a dot when the label is narrow); remembered per canvas for frames not loaded yet.
 - **Collapse layers** — ⌥L or the button by the search field (twice: sections too); ⌥-click an arrow for a
